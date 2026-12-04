@@ -362,4 +362,23 @@ class DanfseDadosTest extends TestCase
         $this->assertSame('9', Tabelas::descricao('tpAmb', '9'));
         $this->assertSame('-', Tabelas::descricao('tpAmb', null));
     }
+
+    /** Na NT 009, finNFSe e indDest ficam em infDPS e o CST fica direto em trib. */
+    public function testLeIbsCbsNosDoisLeiautes(): void
+    {
+        $grupo = static fn(string $dentro, string $trib): string => '<IBSCBS>' . $dentro . '<valores><trib>' . $trib . '</trib></valores></IBSCBS></infDPS>';
+        $cst   = '<CST>200</CST><cClassTrib>200046</cClassTrib>';
+        $base  = self::xml('nfse-pj-suporte.xml');
+        $atual = str_replace('</infDPS>', $grupo('<finNFSe>0</finNFSe><cIndOp>020301</cIndOp><indDest>0</indDest>', "<gIBSCBS>{$cst}</gIBSCBS>"), $base);
+        $novo  = str_replace('</infDPS>', $grupo('<cIndOp>020301</cIndOp>', $cst), $base);
+        $novo  = str_replace('<cLocEmi>', '<finNFSe>0</finNFSe><cLocEmi>', $novo);
+        $novo  = str_replace('<serv>', '<indDest>0</indDest><serv>', $novo);
+
+        $a = DanfseDados::doXml($atual);
+        $n = DanfseDados::doXml($novo);
+        $this->assertSame('200 / 200046', $a['ibsCbs'][1]['cst']);
+        $this->assertSame($a['ibsCbs'], $n['ibsCbs']);
+        $this->assertSame('O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO', $n['destinatario']['mensagem']);
+        $this->assertSame($a['destinatario'], $n['destinatario']);
+    }
 }
