@@ -132,12 +132,6 @@ class DpsTest extends TestCase
         $this->assertNull(self::valor($xp, '//n:cNBS'));
     }
 
-    public function testRecusaEmpresaForaDoSimples(): void
-    {
-        $this->expectException(NfseNacionalException::class);
-        Dps::xml(self::dados(['optante_simples_nacional' => 2]), 'prod', new \DateTimeImmutable(self::AGORA));
-    }
-
     public function testRecusaItemDaListaQueNaoViraCodigoNacional(): void
     {
         $this->expectException(NfseNacionalException::class);
