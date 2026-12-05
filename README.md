@@ -19,7 +19,7 @@ $r = $service->emitir(
 - Esquema da reforma tributária: se a Sefin recusar com E1235 pedindo `finNFSe`, a DPS é reenviada uma vez no leiaute novo (com `finNFSe`; o Simples vai sem `cNBS`). Em 11/2026 a produção restrita já usa esse esquema e a produção ainda não.
 - Regimes: Simples Nacional ME/EPP (`optante_simples_nacional` = 1), sem retenção, e não optante (= 2). MEI lança `NfseNacionalException`.
 - Não optante: `numero_nbs`, `ibscbs_cst`, `ibscbs_cclasstrib` e `ibscbs_cindop` são obrigatórios. `ibscbs_tpoper` (1, 4 ou 5) é obrigatório nos subitens 10.05 e 17.12. `imovel` é obrigatório quando o `cIndOp` é de operação com imóvel.
-- Retenções (só não optante): `iss_retido` (bool), `valor_irrf` e `valor_csll`.
+- Retenções (só não optante): `iss_retido` (bool; também aceita 1 = sim e 2 = não, como no Megasoft), `valor_irrf` e `valor_csll` (número com ponto decimal).
 - `ambiente`: `prod` usa sefin.nfse.gov.br; qualquer outro valor usa a produção restrita.
 - Link público da nota: `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}`.
 

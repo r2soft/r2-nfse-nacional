@@ -123,6 +123,33 @@ class DpsNaoOptanteTest extends TestCase
         $this->assertSame('9.82', self::valor($xp, '//n:vRetCSLL'));
     }
 
+    public static function issRetido(): array
+    {
+        return [
+            'true' => [true, '2'], '1' => [1, '2'], "'1'" => ['1', '2'], "'t' do Postgres" => ['t', '2'], "'true'" => ['true', '2'],
+            'false' => [false, '1'], 'null' => [null, '1'], 'vazio' => ['', '1'], '0' => [0, '1'],
+            '2 (não, no Megasoft)' => [2, '1'], "'2'" => ['2', '1'], "'f' do Postgres" => ['f', '1'], "'false'" => ['false', '1'],
+        ];
+    }
+
+    /** @dataProvider issRetido */
+    public function testIssRetidoAceitaOsFormatosDoErp($valor, string $esperado): void
+    {
+        $this->assertSame($esperado, self::valor(self::xp(self::gerar(['iss_retido' => $valor])), '//n:tpRetISSQN'));
+    }
+
+    public function testSimplesComIssNaoRetidoNoFormatoDoMegasoft(): void
+    {
+        $agora = new \DateTimeImmutable(self::AGORA);
+        $this->assertSame(Dps::xml(DpsTest::dados(), 'hom', $agora), Dps::xml(DpsTest::dados(['iss_retido' => 2]), 'hom', $agora));
+    }
+
+    public function testEnderecoTrocaCaracteresQueOEsquemaRecusa(): void
+    {
+        $xp = self::xp(self::gerar(['imovel' => ['logradouro' => 'Rua “São João” – Setor B'] + self::dados()['imovel']]));
+        $this->assertSame('Rua "São João" - Setor B', self::valor($xp, '//n:imovel/n:end/n:xLgr'));
+    }
+
     public function testSemRetencaoNaoLevaValoresRetidos(): void
     {
         $xp = self::xp(self::gerar());
@@ -137,6 +164,8 @@ class DpsNaoOptanteTest extends TestCase
             'cpf sem retenção'     => [[]],
             'cnpj com retenções'   => [['tomador_cpf_cnpj' => '44555666000199', 'iss_retido' => true, 'valor_irrf' => 14.73, 'valor_csll' => 9.82]],
             'imóvel com inscrição' => [['imovel' => ['inscricao' => '123.456'] + self::dados()['imovel']]],
+            'travessão e aspas'    => [['tomador_endereco' => 'Rua A – Setor B', 'imovel' => ['logradouro' => 'Rua “A” – Setor B', 'complemento' => 'Quadra 1… Lote 2'] + self::dados()['imovel']]],
+            'corte em espaço'      => [['imovel' => ['bairro' => str_repeat('a', 59) . ' bcd'] + self::dados()['imovel']]],
             'serviço sem imóvel'   => [['item_lista_servico' => '01.07.01', 'numero_nbs' => '1.1501.30.00', 'ibscbs_cst' => '000', 'ibscbs_cclasstrib' => '000001', 'ibscbs_cindop' => '100301', 'ibscbs_tpoper' => '', 'imovel' => null]],
         ];
     }
@@ -171,6 +200,14 @@ class DpsNaoOptanteTest extends TestCase
             'imóvel sem CEP'           => [['imovel' => ['cep' => ''] + $imovel], 'endereço do imóvel'],
             'ISS retido sem endereço'  => [['iss_retido' => true, 'tomador_cep' => ''], 'ISS retido'],
             'IR maior que o serviço'   => [['valor_irrf' => 982.13], 'menor que o valor'],
+            'IR e CSLL somados'        => [['valor_irrf' => 600, 'valor_csll' => 600], 'somados'],
+            'IR negativo'              => [['valor_irrf' => -5], 'valor_irrf'],
+            'IR com vírgula'           => [['valor_irrf' => '14,73'], 'valor_irrf'],
+            'CSLL que não é número'    => [['valor_csll' => 'abc'], 'valor_csll'],
+            'ISS retido desconhecido'  => [['iss_retido' => 3], 'iss_retido'],
+            'ISS retido, doc inválido' => [['iss_retido' => true, 'tomador_cpf_cnpj' => '123'], 'ISS retido'],
+            'cClassTrib de outro CST'  => [['ibscbs_cst' => '000'], 'começar pelo CST'],
+            'logradouro sem texto'     => [['imovel' => ['logradouro' => '★'] + $imovel], 'endereço do imóvel'],
         ];
     }
 

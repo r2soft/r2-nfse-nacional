@@ -57,9 +57,9 @@ final class Dps
         if ($valor <= 0) {
             throw new NfseNacionalException('Valor do serviço precisa ser maior que zero.');
         }
-        $issRetido = !empty($d['iss_retido']);
-        $irrf      = round((float) ($d['valor_irrf'] ?? 0), 2);
-        $csll      = round((float) ($d['valor_csll'] ?? 0), 2);
+        $issRetido = self::issRetido($d['iss_retido'] ?? null);
+        $irrf      = self::valorRetido($d, 'valor_irrf');
+        $csll      = self::valorRetido($d, 'valor_csll');
         self::validarRetencoes($d, $simples, $issRetido, $irrf, $csll, $valor);
         if (!$simples) {
             self::validarIbsCbs($d, $cTribNac);
@@ -107,13 +107,13 @@ final class Dps
                 $endNac = self::el($end, 'endNac');
                 self::el($endNac, 'cMun', $cMun);
                 self::el($endNac, 'CEP', $cep);
-                self::el($end, 'xLgr', self::texto($d['tomador_endereco'] ?? '', 255) ?: 'NAO INFORMADO');
-                self::el($end, 'nro', self::texto($d['tomador_numero'] ?? '', 60) ?: 'S/N');
-                $cpl = self::texto($d['tomador_complemento'] ?? '', 156);
+                self::el($end, 'xLgr', self::endereco($d['tomador_endereco'] ?? '', 255) ?: 'NAO INFORMADO');
+                self::el($end, 'nro', self::endereco($d['tomador_numero'] ?? '', 60) ?: 'S/N');
+                $cpl = self::endereco($d['tomador_complemento'] ?? '', 156);
                 if ($cpl !== '') {
                     self::el($end, 'xCpl', $cpl);
                 }
-                self::el($end, 'xBairro', self::texto($d['tomador_bairro'] ?? '', 60) ?: 'NAO INFORMADO');
+                self::el($end, 'xBairro', self::endereco($d['tomador_bairro'] ?? '', 60) ?: 'NAO INFORMADO');
             }
         }
 
@@ -162,6 +162,31 @@ final class Dps
         return $doc->saveXML($doc->documentElement);
     }
 
+    /** Aceita bool, 't'/'f' do Postgres e 1 = sim / 2 = não do Megasoft e de nucleo.nfses. */
+    private static function issRetido($valor): bool
+    {
+        $v = strtolower(trim(is_bool($valor) ? (string) (int) $valor : (string) $valor));
+        if (in_array($v, ['1', 't', 'true'], true)) {
+            return true;
+        }
+        if (in_array($v, ['', '0', '2', 'f', 'false'], true)) {
+            return false;
+        }
+        throw new NfseNacionalException("Valor de iss_retido desconhecido: \"{$v}\". Use true ou false.");
+    }
+
+    private static function valorRetido(array $d, string $campo): float
+    {
+        $valor = $d[$campo] ?? 0;
+        if ($valor === '') {
+            return 0.0;
+        }
+        if (!is_numeric($valor) || (float) $valor < 0) {
+            throw new NfseNacionalException("{$campo} precisa ser um número maior ou igual a zero, com ponto decimal.");
+        }
+        return round((float) $valor, 2);
+    }
+
     private static function validarRetencoes(array $d, bool $simples, bool $issRetido, float $irrf, float $csll, float $valor): void
     {
         if (!$issRetido && $irrf <= 0 && $csll <= 0) {
@@ -173,8 +198,11 @@ final class Dps
         if ($irrf >= $valor || $csll >= $valor) {
             throw new NfseNacionalException('Valor retido de IR ou CSLL precisa ser menor que o valor do serviço.');
         }
+        if (round($irrf + $csll, 2) > $valor) {
+            throw new NfseNacionalException('IR e CSLL retidos, somados, não podem passar do valor do serviço.');
+        }
         if ($issRetido && (
-            self::documento((string) ($d['tomador_cpf_cnpj'] ?? '')) === ''
+            !in_array(strlen(self::documento((string) ($d['tomador_cpf_cnpj'] ?? ''))), [11, 14], true)
             || strlen(self::digitos((string) ($d['tomador_cod_municipio'] ?? ''))) !== 7
             || strlen(self::digitos((string) ($d['tomador_cep'] ?? ''))) !== 8
         )) {
@@ -193,6 +221,9 @@ final class Dps
                 throw new NfseNacionalException("Empresa fora do Simples precisa do campo {$campo} com {$tamanho} dígitos na configuração da NFS-e.");
             }
         }
+        if (substr(self::digitos((string) $d['ibscbs_cclasstrib']), 0, 3) !== self::digitos((string) $d['ibscbs_cst'])) {
+            throw new NfseNacionalException('O cClassTrib do IBS/CBS precisa começar pelo CST (E0959).');
+        }
         $tpOper = (string) ($d['ibscbs_tpoper'] ?? '');
         if (in_array(substr($cTribNac, 0, 4), self::SUBITENS_TP_OPER, true)) {
             if (!in_array($tpOper, ['1', '4', '5'], true)) {
@@ -205,8 +236,8 @@ final class Dps
             $im = (array) ($d['imovel'] ?? []);
             if (strlen(self::digitos((string) ($im['cod_municipio'] ?? ''))) !== 7
                 || strlen(self::digitos((string) ($im['cep'] ?? ''))) !== 8
-                || self::texto($im['logradouro'] ?? '', 255) === ''
-                || self::texto($im['bairro'] ?? '', 60) === ''
+                || self::endereco($im['logradouro'] ?? '', 255) === ''
+                || self::endereco($im['bairro'] ?? '', 60) === ''
             ) {
                 throw new NfseNacionalException('A nota desta operação exige o endereço do imóvel: código IBGE, CEP, logradouro e bairro.');
             }
@@ -245,13 +276,13 @@ final class Dps
             }
             $end = self::el($imovel, 'end');
             self::el($end, 'CEP', self::digitos((string) $im['cep']));
-            self::el($end, 'xLgr', self::texto($im['logradouro'], 255));
-            self::el($end, 'nro', self::texto($im['numero'] ?? '', 60) ?: 'S/N');
-            $cpl = self::texto($im['complemento'] ?? '', 156);
+            self::el($end, 'xLgr', self::endereco($im['logradouro'], 255));
+            self::el($end, 'nro', self::endereco($im['numero'] ?? '', 60) ?: 'S/N');
+            $cpl = self::endereco($im['complemento'] ?? '', 156);
             if ($cpl !== '') {
                 self::el($end, 'xCpl', $cpl);
             }
-            self::el($end, 'xBairro', self::texto($im['bairro'], 60));
+            self::el($end, 'xBairro', self::endereco($im['bairro'], 60));
         }
         $trib = self::el(self::el($g, 'valores'), 'trib');
         if (!$leiauteRtc) {
@@ -281,7 +312,16 @@ final class Dps
         }
         $s = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $s);
         $s = trim(preg_replace('/\s+/u', ' ', $s));
-        return mb_substr($s, 0, $max);
+        return rtrim(mb_substr($s, 0, $max));
+    }
+
+    /** Texto de endereço: o TSString do esquema só aceita até "ÿ" (U+00FF) e recusa travessão e aspas curvas. */
+    private static function endereco($valor, int $max): string
+    {
+        $s = strtr(self::texto($valor, PHP_INT_MAX), [
+            '–' => '-', '—' => '-', '‘' => "'", '’' => "'", '“' => '"', '”' => '"', '…' => '...',
+        ]);
+        return self::texto(preg_replace('/[^\x{20}-\x{FF}]/u', '', $s), $max);
     }
 
     private static function digitos(string $valor): string
