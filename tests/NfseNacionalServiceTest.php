@@ -119,6 +119,20 @@ class NfseNacionalServiceTest extends TestCase
         $this->assertStringNotContainsString('<cNBS>', $r['xml_envio']);
     }
 
+    public function testNaoOptanteReenviaComOIbsCbsNoLeiauteNovo(): void
+    {
+        $r = $this->servico([
+            [400, ['erros' => [['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+                'Complemento' => "The element 'infDPS' has invalid child element 'cLocEmi'. List of possible elements expected: 'cMotivoEmisTI, finNFSe'."]]]],
+            [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('1')]],
+        ])->emitir(self::config(), DpsNaoOptanteTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertCount(2, $this->sefin->chamadas);
+        $this->assertStringContainsString('<indDest>0</indDest><serv>', $r['xml_envio']);
+        $this->assertStringContainsString('<trib><CST>200</CST><cClassTrib>200046</cClassTrib></trib>', $r['xml_envio']);
+    }
+
     public function testOutroErroDeEsquemaNaoReenvia(): void
     {
         $r = $this->servico([[400, ['erros' => [['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.', 'Complemento' => 'xNome inválido']]]]])

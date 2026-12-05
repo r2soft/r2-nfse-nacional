@@ -127,7 +127,7 @@ class DanfseDados
             'dataHoraEmissaoDps' => self::dataHora(self::text($xp, $d . '/n:dhEmi')),
             'emitente' => self::descricao('tpEmit', self::text($xp, $d . '/n:tpEmit')),
             'situacao' => self::trunca(self::descricao('cStat', self::text($xp, $i . '/n:cStat')), 40),
-            'finalidade' => self::trunca(self::descricao('finNFSe', self::text($xp, $d . '/n:IBSCBS/n:finNFSe')), 40),
+            'finalidade' => self::trunca(self::descricao('finNFSe', self::first($xp, [$d . '/n:IBSCBS/n:finNFSe', $d . '/n:finNFSe'])), 40),
             'urlConsulta' => 'https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=' . $chave,
         ];
 
@@ -142,7 +142,7 @@ class DanfseDados
         // ---- Destinatário da Operação ----
         if ($xp->query($d . '/n:IBSCBS/n:dest')->length > 0) {
             $destinatario = self::pessoa($xp, [$d . '/n:IBSCBS/n:dest'], false);
-        } elseif (self::text($xp, $d . '/n:IBSCBS/n:indDest') === '0') {
+        } elseif (self::first($xp, [$d . '/n:IBSCBS/n:indDest', $d . '/n:indDest']) === '0') {
             $destinatario = ['mensagem' => 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO'];
         } else {
             $destinatario = ['mensagem' => 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e'];
@@ -252,9 +252,10 @@ class DanfseDados
         $temIbscbs = $xp->query($ib)->length > 0 || $xp->query($dib)->length > 0;
 
         $ibsCbs = [];
+        $dtrib = $dib . '/n:valores/n:trib';
         $ibsCbs[1] = [
-            'cst' => self::valor(self::text($xp, $dib . '/n:valores/n:trib/n:gIBSCBS/n:CST'))
-                . ' / ' . self::valor(self::text($xp, $dib . '/n:valores/n:trib/n:gIBSCBS/n:cClassTrib')),
+            'cst' => self::valor(self::first($xp, [$dtrib . '/n:gIBSCBS/n:CST', $dtrib . '/n:CST']))
+                . ' / ' . self::valor(self::first($xp, [$dtrib . '/n:gIBSCBS/n:cClassTrib', $dtrib . '/n:cClassTrib'])),
             'indicadorOperacao' => self::trunca(
                 self::valor(self::text($xp, $dib . '/n:cIndOp'))
                 . ' / ' . self::valor(self::text($xp, $ib . '/n:cLocalidadeIncid'))
