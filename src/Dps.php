@@ -5,8 +5,8 @@ namespace R2soft\NfseNacional;
 /**
  * DPS 1.01 (sem assinatura) a partir do $dadosRps do consumer.
  * Conteúdo e ordem dos campos seguem a NFS-e 3850 de Jaraguá/GO, aceita pela Sefin em 2026.
- * Dois regimes: Simples Nacional ME/EPP (1), sem retenção e sem IBS/CBS, e não optante (2), com
- * o grupo IBSCBS obrigatório e retenções opcionais. MEI não foi validado e é recusado.
+ * Dois regimes: Simples Nacional ME/EPP (1), sem retenção e com o grupo IBSCBS só quando os códigos
+ * vierem, e não optante (2), com o grupo obrigatório e retenções opcionais. MEI não foi validado e é recusado.
  *
  * $leiauteRtc = esquema da NT 009, já ativo na produção restrita em 11/2026: finNFSe e indDest sobem
  * para infDPS, cNBS vem antes de xDescServ e o grupo IBSCBS muda de forma. A produção ainda usa o atual.
@@ -61,9 +61,12 @@ final class Dps
         $irrf      = self::valorRetido($d, 'valor_irrf');
         $csll      = self::valorRetido($d, 'valor_csll');
         self::validarRetencoes($d, $simples, $issRetido, $irrf, $csll, $valor);
-        if (!$simples) {
+        $comIbsCbs = !$simples || self::temIbsCbs($d);
+        if ($comIbsCbs) {
             self::validarIbsCbs($d, $cTribNac);
         }
+        // regApIBSCBSSN e cAtvSN só existem no leiaute da NT 009 e andam juntos.
+        $atividadeSn = $simples && $comIbsCbs && $leiauteRtc ? self::atividadeSn($d) : '';
 
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $dps = $doc->appendChild($doc->createElementNS(self::NS, 'DPS'));
@@ -93,6 +96,9 @@ final class Dps
         if ($simples) {
             self::el($reg, 'regApTribSN', '1');
         }
+        if ($atividadeSn !== '') {
+            self::el($reg, 'regApIBSCBSSN', (string) $d['ibscbs_regime_sn']);
+        }
         self::el($reg, 'regEspTrib', '0');
 
         $docToma = self::documento((string) ($d['tomador_cpf_cnpj'] ?? ''));
@@ -117,7 +123,7 @@ final class Dps
             }
         }
 
-        if (!$simples && $leiauteRtc) {
+        if ($comIbsCbs && $leiauteRtc) {
             self::el($inf, 'indDest', '0');
         }
 
@@ -126,8 +132,11 @@ final class Dps
         $cServ = self::el($serv, 'cServ');
         self::el($cServ, 'cTribNac', $cTribNac);
         $nbs = self::digitos((string) ($d['numero_nbs'] ?? ''));
-        if (!$simples && $leiauteRtc) {
+        if ($comIbsCbs && $leiauteRtc) {
             self::el($cServ, 'cNBS', $nbs);
+        }
+        if ($atividadeSn !== '') {
+            self::el($cServ, 'cAtvSN', $atividadeSn);
         }
         self::el($cServ, 'xDescServ', self::texto($d['discriminacao'] ?? '', 2000) ?: 'Prestação de serviços');
         if ($nbs !== '' && !$leiauteRtc) {
@@ -155,7 +164,7 @@ final class Dps
         self::el($tot, 'vTotTribEst', '0.00');
         self::el($tot, 'vTotTribMun', '0.00');
 
-        if (!$simples) {
+        if ($comIbsCbs) {
             self::ibsCbs($inf, $d, $leiauteRtc);
         }
 
@@ -210,15 +219,37 @@ final class Dps
         }
     }
 
+    /** No Simples, qualquer um dos três códigos liga o grupo; faltando outro, validarIbsCbs recusa. */
+    private static function temIbsCbs(array $d): bool
+    {
+        return trim(($d['ibscbs_cst'] ?? '') . ($d['ibscbs_cclasstrib'] ?? '') . ($d['ibscbs_cindop'] ?? '')) !== '';
+    }
+
+    /** cAtvSN, ou '' quando não configurado. Valida junto o regime, que vai no mesmo leiaute. */
+    private static function atividadeSn(array $d): string
+    {
+        $atividade = trim((string) ($d['ibscbs_cativsn'] ?? ''));
+        if ($atividade === '') {
+            return '';
+        }
+        if (!preg_match('/^\d{2}$/', $atividade)) {
+            throw new NfseNacionalException('Atividade do Simples (ibscbs_cativsn) precisa de 2 dígitos, ex.: 09.');
+        }
+        if (!in_array((string) ($d['ibscbs_regime_sn'] ?? ''), ['1', '2', '3'], true)) {
+            throw new NfseNacionalException('Regime do IBS/CBS no Simples (ibscbs_regime_sn) precisa ser 1, 2 ou 3.');
+        }
+        return $atividade;
+    }
+
     private static function validarIbsCbs(array $d, string $cTribNac): void
     {
         if (strlen(self::digitos((string) ($d['numero_nbs'] ?? ''))) !== 9) {
-            throw new NfseNacionalException('Empresa fora do Simples precisa do código NBS com 9 dígitos na configuração da NFS-e.');
+            throw new NfseNacionalException('Nota com IBS/CBS precisa do código NBS com 9 dígitos na configuração da NFS-e.');
         }
         $tamanhos = ['ibscbs_cst' => 3, 'ibscbs_cclasstrib' => 6, 'ibscbs_cindop' => 6];
         foreach ($tamanhos as $campo => $tamanho) {
             if (strlen(self::digitos((string) ($d[$campo] ?? ''))) !== $tamanho) {
-                throw new NfseNacionalException("Empresa fora do Simples precisa do campo {$campo} com {$tamanho} dígitos na configuração da NFS-e.");
+                throw new NfseNacionalException("Nota com IBS/CBS precisa do campo {$campo} com {$tamanho} dígitos na configuração da NFS-e.");
             }
         }
         if (substr(self::digitos((string) $d['ibscbs_cclasstrib']), 0, 3) !== self::digitos((string) $d['ibscbs_cst'])) {
