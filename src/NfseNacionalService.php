@@ -146,6 +146,33 @@ class NfseNacionalService
     }
 
     /**
+     * A NFS-e foi cancelada? Consulta os eventos do cancelamento (código 101101) na Sefin.
+     * Conclusivo só em 200 com evento de cancelamento reconhecido (true) ou 404 (false);
+     * qualquer outra resposta devolve null para o chamador não marcar nem desmarcar nada.
+     *
+     * @return array{cancelada: ?bool, mensagem: ?string}
+     */
+    public function situacaoCancelamento(array $config, string $chave): array
+    {
+        $ambiente = (string) ($config['ambiente'] ?? 'hom');
+        [$pfx, $senha] = self::certificado($config);
+        $cliente = ($this->fabricaCliente)($ambiente, $pfx, $senha);
+
+        try {
+            [$status, $json] = $cliente->consultarEventos($chave, PedidoCancelamento::CODIGO_EVENTO);
+        } catch (SefinSemResposta $e) {
+            return ['cancelada' => null, 'mensagem' => self::SEM_RESPOSTA . $e->getMessage()];
+        }
+        if ($status === 200 && self::temEventoDeCancelamento(is_array($json) ? $json : [])) {
+            return ['cancelada' => true, 'mensagem' => 'NFS-e cancelada na Sefin.'];
+        }
+        if ($status === 404) {
+            return ['cancelada' => false, 'mensagem' => 'Nenhum evento de cancelamento na Sefin.'];
+        }
+        return ['cancelada' => null, 'mensagem' => "Consulta de eventos da NFS-e: HTTP {$status}"];
+    }
+
+    /**
      * XML assinado da NFS-e pela chave de acesso (GET /nfse/{chave} na Sefin). Serve para gerar o
      * DANFSe de nota cancelada, cujo XML guardado foi trocado pelo do evento de cancelamento.
      *
@@ -195,6 +222,29 @@ class NfseNacionalService
         }
         $xml = @gzdecode((string) base64_decode($b64, true));
         return $xml === false || $xml === '' ? null : $xml;
+    }
+
+    /**
+     * Algum evento gzip-base64 da resposta (chaves terminadas em XmlGZipB64) traz o grupo e101101?
+     * Procura o elemento, não o texto "101101", que também pode aparecer dentro da chave de acesso.
+     */
+    private static function temEventoDeCancelamento(array $json): bool
+    {
+        foreach ($json as $campo => $valor) {
+            if (is_array($valor)) {
+                if (self::temEventoDeCancelamento($valor)) {
+                    return true;
+                }
+                continue;
+            }
+            if (is_string($campo) && substr($campo, -10) === 'XmlGZipB64' && is_string($valor)) {
+                $conteudo = @gzdecode((string) base64_decode($valor, true));
+                if (is_string($conteudo) && preg_match('/<(?:[A-Za-z_][\w.-]*:)?e' . PedidoCancelamento::CODIGO_EVENTO . '[\s>\/]/', $conteudo) === 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

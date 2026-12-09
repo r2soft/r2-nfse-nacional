@@ -45,6 +45,12 @@ class SefinClient
         return $this->requisitar('GET', '/nfse/' . rawurlencode($chave));
     }
 
+    /** @return array{0: int, 1: ?array} 200 {eventos...} | 4xx {erro: [...]} */
+    public function consultarEventos(string $chave, string $tipoEvento): array
+    {
+        return $this->requisitar('GET', '/nfse/' . rawurlencode($chave) . '/eventos/' . rawurlencode($tipoEvento));
+    }
+
     /** @return array{0: int, 1: ?array} 2xx {eventoXmlGZipB64} | 4xx {erro: [...]} */
     public function registrarEvento(string $chave, string $xmlAssinado): array
     {

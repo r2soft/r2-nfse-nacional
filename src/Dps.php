@@ -142,6 +142,10 @@ final class Dps
         if ($nbs !== '' && !$leiauteRtc) {
             self::el($cServ, 'cNBS', $nbs);
         }
+        $infoCompl = self::texto($d['informacoes_complementares'] ?? '', 2000);
+        if ($infoCompl !== '') {
+            self::el(self::el($serv, 'infoCompl'), 'xInfComp', $infoCompl);
+        }
 
         $valores = self::el($inf, 'valores');
         self::el(self::el($valores, 'vServPrest'), 'vServ', number_format($valor, 2, '.', ''));
@@ -159,16 +163,68 @@ final class Dps
         if ($csll > 0) {
             self::el($fed, 'vRetCSLL', number_format($csll, 2, '.', ''));
         }
-        $tot = self::el(self::el($trib, 'totTrib'), 'vTotTrib');
-        self::el($tot, 'vTotTribFed', '0.00');
-        self::el($tot, 'vTotTribEst', '0.00');
-        self::el($tot, 'vTotTribMun', '0.00');
+        self::totTrib($trib, $d);
 
         if ($comIbsCbs) {
             self::ibsCbs($inf, $d, $leiauteRtc);
         }
 
         return $doc->saveXML($doc->documentElement);
+    }
+
+    /**
+     * Grupo totTrib (Lei 12.741/2012). Sem tot_trib escreve o vTotTrib zerado de sempre;
+     * com tot_trib, UM dos formatos do xs:choice do esquema: valores em R$, percentuais,
+     * percentual do Simples ou indTotTrib=0 para não informar nada.
+     */
+    private static function totTrib(\DOMElement $trib, array $d): void
+    {
+        $config = $d['tot_trib'] ?? null;
+        if ($config === null) {
+            $tot = self::el(self::el($trib, 'totTrib'), 'vTotTrib');
+            self::el($tot, 'vTotTribFed', '0.00');
+            self::el($tot, 'vTotTribEst', '0.00');
+            self::el($tot, 'vTotTribMun', '0.00');
+            return;
+        }
+        if (!is_array($config)) {
+            throw new NfseNacionalException("tot_trib precisa ser um array ('modo', 'fed', 'est', 'mun' ou 'sn').");
+        }
+        $modo = (string) ($config['modo'] ?? '');
+        if ($modo === 'valor' || $modo === 'percentual') {
+            $monetario = $modo === 'valor';
+            $pai       = self::el(self::el($trib, 'totTrib'), $monetario ? 'vTotTrib' : 'pTotTrib');
+            foreach (['fed' => 'Fed', 'est' => 'Est', 'mun' => 'Mun'] as $campo => $sufixo) {
+                self::el($pai, ($monetario ? 'vTotTrib' : 'pTotTrib') . $sufixo, self::numeroTrib($config, $campo, $monetario ? null : 100.0, false));
+            }
+            return;
+        }
+        if ($modo === 'simples') {
+            self::el(self::el($trib, 'totTrib'), 'pTotTribSN', self::numeroTrib($config, 'sn', 99.99, true));
+            return;
+        }
+        if ($modo === 'nao_informar') {
+            self::el(self::el($trib, 'totTrib'), 'indTotTrib', '0');
+            return;
+        }
+        throw new NfseNacionalException("tot_trib.modo inválido: use 'valor', 'percentual', 'simples' ou 'nao_informar'.");
+    }
+
+    /** Valor de um campo de tot_trib: número não negativo (e até $max) com 2 decimais; $obrigatorio recusa ausente. */
+    private static function numeroTrib(array $config, string $campo, ?float $max, bool $obrigatorio): string
+    {
+        $valor = $config[$campo] ?? ($obrigatorio ? null : 0);
+        if (!is_numeric($valor)) {
+            throw new NfseNacionalException("tot_trib.{$campo} precisa ser um número.");
+        }
+        $numero = (float) $valor;
+        if ($numero < 0) {
+            throw new NfseNacionalException("tot_trib.{$campo} não pode ser negativo.");
+        }
+        if ($max !== null && $numero > $max) {
+            throw new NfseNacionalException('tot_trib.' . $campo . ' precisa estar entre 0 e ' . number_format($max, 2, '.', '') . '.');
+        }
+        return number_format($numero, 2, '.', '');
     }
 
     /** Aceita bool, 't'/'f' do Postgres e 1 = sim / 2 = não do Megasoft e de nucleo.nfses. */
