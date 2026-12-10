@@ -24,6 +24,29 @@ $r = $service->emitir(
 - `ambiente`: `prod` usa sefin.nfse.gov.br; qualquer outro valor usa a produção restrita.
 - Link público da nota: `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}`.
 
+## Novidades da 1.5 (opcionais, compatível com 1.4)
+
+Tudo abaixo é opcional: sem as chaves novas, o XML da DPS e os retornos saem iguais aos da 1.4.
+
+- **Tributos aproximados (`tot_trib`)** — por padrão a DPS continua saindo com `vTotTrib` zerado. Com a chave `tot_trib`, o grupo `totTrib` sai em um dos quatro formatos do esquema:
+
+```php
+$dadosRps['tot_trib'] = ['modo' => 'percentual', 'fed' => 4, 'est' => 0, 'mun' => 2]; // pTotTrib 4.00 / 0.00 / 2.00
+$dadosRps['tot_trib'] = ['modo' => 'simples', 'sn' => 6];                              // pTotTribSN 6.00 (0 a 99.99)
+// ['modo' => 'valor', 'fed' => ..., 'est' => ..., 'mun' => ...] em R$ vira vTotTrib;
+// ['modo' => 'nao_informar'] vira indTotTrib 0.
+```
+
+- **Informações complementares (`informacoes_complementares`)** — texto livre (até 2000 caracteres) que entra em `serv/infoCompl/xInfComp`; vazio ou ausente não cria o elemento.
+- **Situação de cancelamento (`situacaoCancelamento`)** — o `consultar()` continua devolvendo `cancelada => false` sem olhar eventos. Para saber se a nota foi cancelada de verdade (eventos 101101 cancelamento, 105102 cancelamento por substituição e 105104 cancelamento deferido por análise fiscal):
+
+```php
+$r = $service->situacaoCancelamento($config, $chaveAcesso);
+// $r: ['cancelada' => bool|null, 'mensagem' => ?string]
+// true = algum dos três eventos encontrado (a mensagem diz qual); false = os três responderam 404;
+// null = inconclusivo (sem resposta, 5xx ou resposta não reconhecível): não marque nem desmarque cancelada com isso.
+```
+
 ## Cancelamento
 
 ```php

@@ -146,6 +146,51 @@ class NfseNacionalService
     }
 
     /**
+     * Eventos que cancelam a NFS-e (TSCodigoEventoNFSe do leiaute 1.01): cancelamento pelo emitente,
+     * cancelamento por substituição e cancelamento deferido por análise fiscal.
+     */
+    private const EVENTOS_CANCELAMENTO = [
+        PedidoCancelamento::CODIGO_EVENTO => 'NFS-e cancelada na Sefin.',
+        '105102'                          => 'NFS-e cancelada por substituição na Sefin.',
+        '105104'                          => 'NFS-e cancelada por análise fiscal na Sefin.',
+    ];
+
+    /**
+     * A NFS-e foi cancelada? Consulta na Sefin os eventos que cancelam a nota (101101, 105102 e 105104).
+     * true: algum deles veio com o grupo e{codigo}. false: os três responderam 404.
+     * null em qualquer outro caso, para o chamador não marcar nem desmarcar nada.
+     *
+     * @return array{cancelada: ?bool, mensagem: ?string}
+     */
+    public function situacaoCancelamento(array $config, string $chave): array
+    {
+        $ambiente = (string) ($config['ambiente'] ?? 'hom');
+        [$pfx, $senha] = self::certificado($config);
+        $cliente = ($this->fabricaCliente)($ambiente, $pfx, $senha);
+
+        $inconclusivo = null;
+        foreach (self::EVENTOS_CANCELAMENTO as $codigo => $mensagem) {
+            $codigo = (string) $codigo;
+            try {
+                [$status, $json] = $cliente->consultarEventos($chave, $codigo);
+            } catch (SefinSemResposta $e) {
+                $inconclusivo = $inconclusivo ?? self::SEM_RESPOSTA . $e->getMessage();
+                continue;
+            }
+            if ($status === 200 && self::temEvento(is_array($json) ? $json : [], $codigo)) {
+                return ['cancelada' => true, 'mensagem' => $mensagem];
+            }
+            if ($status !== 404) {
+                $inconclusivo = $inconclusivo ?? "Consulta de eventos da NFS-e: HTTP {$status}";
+            }
+        }
+        if ($inconclusivo !== null) {
+            return ['cancelada' => null, 'mensagem' => $inconclusivo];
+        }
+        return ['cancelada' => false, 'mensagem' => 'Nenhum evento de cancelamento na Sefin.'];
+    }
+
+    /**
      * XML assinado da NFS-e pela chave de acesso (GET /nfse/{chave} na Sefin). Serve para gerar o
      * DANFSe de nota cancelada, cujo XML guardado foi trocado pelo do evento de cancelamento.
      *
@@ -195,6 +240,29 @@ class NfseNacionalService
         }
         $xml = @gzdecode((string) base64_decode($b64, true));
         return $xml === false || $xml === '' ? null : $xml;
+    }
+
+    /**
+     * Algum evento gzip-base64 da resposta (chaves terminadas em XmlGZipB64) traz o grupo e{codigo}?
+     * Procura o elemento, não o texto do código, que também pode aparecer dentro da chave de acesso.
+     */
+    private static function temEvento(array $json, string $codigo): bool
+    {
+        foreach ($json as $campo => $valor) {
+            if (is_array($valor)) {
+                if (self::temEvento($valor, $codigo)) {
+                    return true;
+                }
+                continue;
+            }
+            if (is_string($campo) && substr($campo, -10) === 'XmlGZipB64' && is_string($valor)) {
+                $conteudo = @gzdecode((string) base64_decode($valor, true));
+                if (is_string($conteudo) && preg_match('/<(?:[A-Za-z_][\w.-]*:)?e' . preg_quote($codigo, '/') . '[\s>\/]/', $conteudo) === 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
