@@ -38,12 +38,12 @@ $dadosRps['tot_trib'] = ['modo' => 'simples', 'sn' => 6];                       
 ```
 
 - **Informações complementares (`informacoes_complementares`)** — texto livre (até 2000 caracteres) que entra em `serv/infoCompl/xInfComp`; vazio ou ausente não cria o elemento.
-- **Situação de cancelamento (`situacaoCancelamento`)** — o `consultar()` continua devolvendo `cancelada => false` sem olhar eventos. Para saber se a nota foi cancelada de verdade (eventos 101101 da chave de acesso):
+- **Situação de cancelamento (`situacaoCancelamento`)** — o `consultar()` continua devolvendo `cancelada => false` sem olhar eventos. Para saber se a nota foi cancelada de verdade (eventos 101101 cancelamento, 105102 cancelamento por substituição e 105104 cancelamento deferido por análise fiscal):
 
 ```php
 $r = $service->situacaoCancelamento($config, $chaveAcesso);
 // $r: ['cancelada' => bool|null, 'mensagem' => ?string]
-// true = 'NFS-e cancelada na Sefin.'; false = 'Nenhum evento de cancelamento na Sefin.' (404);
+// true = algum dos três eventos encontrado (a mensagem diz qual); false = os três responderam 404;
 // null = inconclusivo (sem resposta, 5xx ou resposta não reconhecível): não marque nem desmarque cancelada com isso.
 ```
 

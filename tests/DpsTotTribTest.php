@@ -50,6 +50,8 @@ class DpsTotTribTest extends TestCase
         $zerado = ['vTotTribFed' => '0.00', 'vTotTribEst' => '0.00', 'vTotTribMun' => '0.00'];
         $this->assertSame($zerado, self::filhos(self::gerar(), '//n:totTrib/n:vTotTrib'));
         $this->assertSame($zerado, self::filhos(self::gerar(['tot_trib' => null]), '//n:totTrib/n:vTotTrib'));
+        $this->assertSame($zerado, self::filhos(self::gerar(['tot_trib' => '']), '//n:totTrib/n:vTotTrib'));
+        $this->assertSame($zerado, self::filhos(self::gerar(['tot_trib' => []]), '//n:totTrib/n:vTotTrib'));
     }
 
     public function testModoValorEscreveVTotTrib(): void

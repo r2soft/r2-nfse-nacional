@@ -63,7 +63,7 @@ class SituacaoCancelamentoTest extends TestCase
     public function testCodigoDoCancelamentoDentroDaChaveNaoContaComoCancelamento(): void
     {
         $chave = substr('101101' . self::CHAVE, 0, strlen(self::CHAVE));
-        $r = $this->servico([[200, ['eventos' => [['eventoXmlGZipB64' => self::eventoGzip('105102', $chave)]]]]])
+        $r = $this->servico([[200, ['eventos' => [['eventoXmlGZipB64' => self::eventoGzip('105102', $chave)]]]], [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])
             ->situacaoCancelamento(self::config(), $chave);
 
         $this->assertNull($r['cancelada']);
@@ -80,38 +80,66 @@ class SituacaoCancelamentoTest extends TestCase
 
     public function testSemEventosNaSefinDevolveFalse(): void
     {
-        $r = $this->servico([[404, ['erro' => ['codigo' => 'E2404', 'descricao' => 'Não há eventos para esta NFS-e.']]]])
+        $r = $this->servico([[404, ['erro' => ['codigo' => 'E2404', 'descricao' => 'Não há eventos para esta NFS-e.']]], [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])
             ->situacaoCancelamento(self::config(), self::CHAVE);
 
         $this->assertSame(['cancelada' => false, 'mensagem' => 'Nenhum evento de cancelamento na Sefin.'], $r);
+        $this->assertSame([
+            ['GET', '/nfse/' . self::CHAVE . '/eventos/101101'],
+            ['GET', '/nfse/' . self::CHAVE . '/eventos/105102'],
+            ['GET', '/nfse/' . self::CHAVE . '/eventos/105104'],
+        ], $this->sefin->chamadas);
     }
 
     public function testErroDeServidorEhInconclusivo(): void
     {
-        $r = $this->servico([[500, null]])->situacaoCancelamento(self::config(), self::CHAVE);
+        $r = $this->servico([[500, null], [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])->situacaoCancelamento(self::config(), self::CHAVE);
 
         $this->assertSame(['cancelada' => null, 'mensagem' => 'Consulta de eventos da NFS-e: HTTP 500'], $r);
     }
 
     public function testSemRespostaEhInconclusivo(): void
     {
-        $r = $this->servico([new SefinSemResposta('timeout')])->situacaoCancelamento(self::config(), self::CHAVE);
+        $r = $this->servico([new SefinSemResposta('timeout'), [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])->situacaoCancelamento(self::config(), self::CHAVE);
 
         $this->assertSame(['cancelada' => null, 'mensagem' => 'Sem resposta da Sefin: timeout'], $r);
     }
 
     public function testRespostaSemEventoReconhecivelEhInconclusivo(): void
     {
-        $r = $this->servico([[200, ['chaveAcesso' => self::CHAVE]]])->situacaoCancelamento(self::config(), self::CHAVE);
+        $r = $this->servico([[200, ['chaveAcesso' => self::CHAVE]], [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])->situacaoCancelamento(self::config(), self::CHAVE);
 
         $this->assertSame(['cancelada' => null, 'mensagem' => 'Consulta de eventos da NFS-e: HTTP 200'], $r);
     }
 
     public function testEventoDeOutroCodigoNaoViraCancelada(): void
     {
-        $r = $this->servico([[200, ['eventoXmlGZipB64' => self::eventoGzip('999999')]]])
+        $r = $this->servico([[200, ['eventoXmlGZipB64' => self::eventoGzip('999999')]], [404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]]])
             ->situacaoCancelamento(self::config(), self::CHAVE);
 
         $this->assertSame(['cancelada' => null, 'mensagem' => 'Consulta de eventos da NFS-e: HTTP 200'], $r);
+    }
+
+    public function testCancelamentoPorSubstituicaoDevolveTrue(): void
+    {
+        $r = $this->servico([[404, ['erro' => ['codigo' => 'E2404']]], [200, ['eventos' => [['eventoXmlGZipB64' => self::eventoGzip('105102')]]]]])
+            ->situacaoCancelamento(self::config(), self::CHAVE);
+
+        $this->assertSame(['cancelada' => true, 'mensagem' => 'NFS-e cancelada por substituição na Sefin.'], $r);
+    }
+
+    public function testCancelamentoDeferidoPorAnaliseFiscalDevolveTrue(): void
+    {
+        $r = $this->servico([[404, ['erro' => ['codigo' => 'E2404']]], [404, ['erro' => ['codigo' => 'E2404']]], [200, ['eventos' => [['eventoXmlGZipB64' => self::eventoGzip('105104')]]]]])
+            ->situacaoCancelamento(self::config(), self::CHAVE);
+
+        $this->assertSame(['cancelada' => true, 'mensagem' => 'NFS-e cancelada por análise fiscal na Sefin.'], $r);
+    }
+
+    public function testUm404EOutroErroNaoViraFalse(): void
+    {
+        $r = $this->servico([[404, ['erro' => ['codigo' => 'E2404']]], [500, null], [404, ['erro' => ['codigo' => 'E2404']]]])->situacaoCancelamento(self::config(), self::CHAVE);
+
+        $this->assertSame(['cancelada' => null, 'mensagem' => 'Consulta de eventos da NFS-e: HTTP 500'], $r);
     }
 }

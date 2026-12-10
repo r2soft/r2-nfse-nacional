@@ -173,14 +173,14 @@ final class Dps
     }
 
     /**
-     * Grupo totTrib (Lei 12.741/2012). Sem tot_trib escreve o vTotTrib zerado de sempre;
+     * Grupo totTrib (Lei 12.741/2012). Sem tot_trib (ou com null, '' ou []) escreve o vTotTrib zerado de sempre;
      * com tot_trib, UM dos formatos do xs:choice do esquema: valores em R$, percentuais,
      * percentual do Simples ou indTotTrib=0 para não informar nada.
      */
     private static function totTrib(\DOMElement $trib, array $d): void
     {
         $config = $d['tot_trib'] ?? null;
-        if ($config === null) {
+        if ($config === null || $config === '' || $config === []) {
             $tot = self::el(self::el($trib, 'totTrib'), 'vTotTrib');
             self::el($tot, 'vTotTribFed', '0.00');
             self::el($tot, 'vTotTribEst', '0.00');
