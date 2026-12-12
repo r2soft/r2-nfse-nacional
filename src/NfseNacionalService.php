@@ -28,20 +28,36 @@ class NfseNacionalService
         };
     }
 
+    /**
+     * Leiaute da DPS e dos eventos: $config['leiaute'] ('1.01' ou '1.02'); sem ele, 1.02 na homologação
+     * (a produção restrita só aceita 1.02 desde 07/12/2026) e 1.01 na produção. Para a produção passar ao
+     * 1.02 quando a Sefin exigir, basta 'leiaute' => '1.02' na config.
+     */
+    public static function leiaute(array $config): string
+    {
+        $leiaute = trim((string) ($config['leiaute'] ?? ''));
+        if ($leiaute === '') {
+            return (string) ($config['ambiente'] ?? 'hom') === 'prod' ? Dps::LEIAUTE_101 : Dps::LEIAUTE_102;
+        }
+        Dps::validarLeiaute($leiaute);
+        return $leiaute;
+    }
+
     public function emitir(array $config, array $dados): array
     {
         $ambiente = (string) ($config['ambiente'] ?? 'hom');
+        $leiaute  = self::leiaute($config);
         [$pfx, $senha] = self::certificado($config);
         $assinador = new AssinadorXml($pfx, $senha);
         $agora     = ($this->relogio)();
-        $xmlEnvio  = $assinador->assinar(Dps::xml($dados, $ambiente, $agora));
+        $xmlEnvio  = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, false, $leiaute));
         $cliente   = ($this->fabricaCliente)($ambiente, $pfx, $senha);
 
         try {
             [$status, $json] = $cliente->enviarDps($xmlEnvio);
-            // Sefin já no esquema da reforma tributária: a DPS foi recusada (não virou nota),
-            // então reenviar uma vez, com o mesmo Id, no leiaute novo.
-            if (self::pedeLeiauteRtc($status, $json)) {
+            // 1.01 com a Sefin já no esquema da reforma tributária: a DPS foi recusada (não virou nota),
+            // então reenviar uma vez, com o mesmo Id, no leiaute novo. No 1.02 a forma já é essa.
+            if ($leiaute === Dps::LEIAUTE_101 && self::pedeLeiauteRtc($status, $json)) {
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, true));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
@@ -84,7 +100,8 @@ class NfseNacionalService
             (int) ($dados['motivo_codigo'] ?? 0),
             (string) ($dados['motivo_texto'] ?? ''),
             $ambiente,
-            $agora
+            $agora,
+            self::leiaute($config)
         );
         $assinado = (new AssinadorXml($pfx, $senha))->assinar($xml, 'infPedReg');
         $cliente  = ($this->fabricaCliente)($ambiente, $pfx, $senha);

@@ -1,6 +1,6 @@
 {
     "name": "r2soft/nfse-nacional",
-    "description": "Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 assinada, mTLS",
+    "description": "Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 ou 1.02 assinada, mTLS",
     "type": "library",
     "license": "MIT",
     "require": {

@@ -139,9 +139,9 @@ class DanfseDados
             ? self::pessoa($xp, [$d . '/n:toma'], true)
             : ['mensagem' => 'TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e'];
 
-        // ---- Destinatário da Operação ----
-        if ($xp->query($d . '/n:IBSCBS/n:dest')->length > 0) {
-            $destinatario = self::pessoa($xp, [$d . '/n:IBSCBS/n:dest'], false);
+        // ---- Destinatário da Operação (no leiaute 1.02 o grupo dest fica direto em infDPS) ----
+        if ($xp->query($d . '/n:IBSCBS/n:dest | ' . $d . '/n:dest')->length > 0) {
+            $destinatario = self::pessoa($xp, [$d . '/n:IBSCBS/n:dest', $d . '/n:dest'], false);
         } elseif (self::first($xp, [$d . '/n:IBSCBS/n:indDest', $d . '/n:indDest']) === '0') {
             $destinatario = ['mensagem' => 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO'];
         } else {

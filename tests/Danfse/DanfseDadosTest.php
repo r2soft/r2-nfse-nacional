@@ -207,6 +207,15 @@ class DanfseDadosTest extends TestCase
         $this->assertSame('111.444.777-35', $d3['destinatario']['cnpjCpf']);
         $this->assertSame('Destinatário de Teste', $d3['destinatario']['nome']);
         $this->assertArrayNotHasKey('inscricaoMunicipal', $d3['destinatario']);
+
+        // Leiaute 1.02 (NT 009, item 2.11): indDest e dest ficam direto em infDPS
+        $xml4 = str_replace(
+            '</toma>',
+            '</toma><indDest>1</indDest><dest><CPF>11144477735</CPF><xNome>Destinatário de Teste</xNome></dest>',
+            self::xml('nfse-pj-suporte.xml')
+        );
+        $d4 = DanfseDados::doXml($xml4);
+        $this->assertSame($d3['destinatario'], $d4['destinatario']);
     }
 
     public function testIntermediario(): void

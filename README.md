@@ -1,6 +1,6 @@
 # r2soft/nfse-nacional
 
-Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 assinada (XMLDSig RSA-SHA256), enviada com mTLS usando o certificado A1 da empresa.
+Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 ou 1.02 assinada (XMLDSig RSA-SHA256), enviada com mTLS usando o certificado A1 da empresa.
 
 Tem o mesmo contrato do `r2soft/nfse-megasoft`. O consumer da fila escolhe o provedor pela configuração da empresa.
 
@@ -16,13 +16,31 @@ $r = $service->emitir(
 
 
 - `mensagem` começando por `Sem resposta da Sefin:` quer dizer que a nota pode ter saído. Antes de gravar erro, chame `consultar()` com `numero_rps`, `serie`, `codigo_municipio`, `prestador_cpf_cnpj` e `prestador_tipo`.
-- Esquema da reforma tributária: se a Sefin recusar com E1235 pedindo `finNFSe`, a DPS é reenviada uma vez no leiaute novo (com `finNFSe`; o Simples sem IBS/CBS vai sem `cNBS`). Em 11/2026 a produção restrita já usa esse esquema e a produção ainda não.
+- Esquema da reforma tributária, só no leiaute 1.01: se a Sefin recusar com E1235 pedindo `finNFSe`, a DPS é reenviada uma vez na forma da NT 009, ainda com `versao="1.01"` (com `finNFSe`; o Simples sem IBS/CBS vai sem `cNBS`). No 1.02 a forma já é essa e não há reenvio.
 - Regimes: Simples Nacional ME/EPP (`optante_simples_nacional` = 1), sem retenção, e não optante (= 2). MEI lança `NfseNacionalException`.
 - Simples com IBS/CBS: `ibscbs_cst`, `ibscbs_cclasstrib` e `ibscbs_cindop` juntos ligam o grupo (exige `numero_nbs`). Sem os três, o XML é o mesmo de antes. No leiaute da NT 009, `ibscbs_cativsn` (2 dígitos) e `ibscbs_regime_sn` (1, 2 ou 3) vão juntos quando a atividade estiver preenchida.
 - Não optante: `numero_nbs`, `ibscbs_cst`, `ibscbs_cclasstrib` e `ibscbs_cindop` são obrigatórios. `ibscbs_tpoper` (1, 4 ou 5) é obrigatório nos subitens 10.05 e 17.12. `imovel` é obrigatório quando o `cIndOp` é de operação com imóvel.
 - Retenções (só não optante): `iss_retido` (bool; também aceita 1 = sim e 2 = não, como no Megasoft), `valor_irrf` e `valor_csll` (número com ponto decimal).
 - `ambiente`: `prod` usa sefin.nfse.gov.br; qualquer outro valor usa a produção restrita.
+- `leiaute` (config, opcional): `'1.01'` ou `'1.02'`. Sem ele, o padrão é 1.02 na produção restrita e 1.01 na produção. Veja "Novidades da 1.6".
 - Link público da nota: `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}`.
+
+## Novidades da 1.6: leiaute DPS 1.02 (compatível com 1.5)
+
+A NT SE/CGNFS-e 009 (Release 3) trouxe o leiaute 1.02. Pelo cronograma oficial, ele entrou na produção restrita em 07/12/2026 e na produção em 08/12/2026. Desde então a produção restrita recusa `versao="1.01"` com E1235 (`TVerNFSe`). A produção ainda aceita 1.01.
+
+- **Padrão:** 1.02 na homologação (`ambiente` diferente de `prod`) e 1.01 na produção. Na produção, o XML 1.01 sai igual ao da 1.5.
+- **Forçar o 1.02 na produção**, quando a Sefin exigir: `$config['leiaute'] = '1.02'`. `'1.01'` força o leiaute antigo.
+- **O que o 1.02 gera:**
+  - `versao="1.02"`;
+  - `finNFSe` = 0 e `indDest` = 0 sempre em `infDPS`;
+  - `CST` e `cClassTrib` em `IBSCBS/valores/trib`;
+  - `cNBS` antes de `xDescServ`;
+  - imóvel com `cMun` e `gUnidImob`.
+- **Campos do Simples da NT 009** (`regApIBSCBSSN` e `cAtvSN`, item 2.4): ficam **fora** do 1.02, porque o XSD oficial de 08/12/2026 ainda não os tem. Eles chegam na Release 4, prevista para 24/12/2026. `ibscbs_cativsn` e `ibscbs_regime_sn` continuam aceitos e só saem no reenvio RTC do 1.01.
+- **Cancelamento (evento 101101):** usa o mesmo leiaute do ambiente (`pedRegEvento versao="1.02"`).
+- **DANFSe:** lê `dest`, `indDest` e `finNFSe` nos dois lugares (dentro de `IBSCBS` no 1.01, em `infDPS` no 1.02).
+- **Testes:** a DPS e o cancelamento, assinados, são validados contra os XSD oficiais 1.01 e 1.02 (`tests/fixtures/xsd`, com a origem, a data e o sha256 dos pacotes).
 
 ## Novidades da 1.5 (opcionais, compatível com 1.4)
 
@@ -57,7 +75,7 @@ $r = $service->cancelar(
 // $r: sucesso, xml_envio, xml_retorno, mensagem
 ```
 
-- `motivo_codigo`: 1 (Erro na Emissão), 2 (Serviço não Prestado) ou 9 (Outros). Envia o evento 101101 (`pedRegEvento` 1.01) assinado.
+- `motivo_codigo`: 1 (Erro na Emissão), 2 (Serviço não Prestado) ou 9 (Outros). Envia o evento 101101 (`pedRegEvento` no leiaute do ambiente: 1.02 na homologação, 1.01 na produção, ou o da config `leiaute`) assinado.
 - Vale a mesma regra do `Sem resposta da Sefin:` — o cancelamento pode ter sido registrado; consulte a nota antes de tratar como erro.
 
 ## PDF da NFS-e (DANFSe v2.0)

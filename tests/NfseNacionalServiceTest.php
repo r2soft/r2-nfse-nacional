@@ -297,4 +297,54 @@ class NfseNacionalServiceTest extends TestCase
         $this->assertFalse($r['sucesso']);
         $this->assertSame('E0188 – CNPJ do tomador informado na DPS é inválido.', $r['mensagem']);
     }
+
+    public function testHomologacaoEmiteNoLeiaute102(): void
+    {
+        $config = ['ambiente' => 'hom'] + self::config();
+        $r = $this->servico([[201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('7')]]])
+            ->emitir($config, DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertCount(1, $this->sefin->chamadas);
+        $this->assertStringContainsString('<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">', $r['xml_envio']);
+        $this->assertStringContainsString('<tpEmit>1</tpEmit><finNFSe>0</finNFSe>', $r['xml_envio']);
+    }
+
+    public function testProducaoSegueNo101EForcaO102PelaConfig(): void
+    {
+        $r = $this->servico([[201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('8')]]])
+            ->emitir(self::config(), DpsTest::dados());
+        $this->assertStringContainsString('versao="1.01"', $r['xml_envio']);
+        $this->assertStringNotContainsString('<finNFSe>', $r['xml_envio']);
+
+        $r = $this->servico([[201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('9')]]])
+            ->emitir(['leiaute' => '1.02'] + self::config(), DpsTest::dados());
+        $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
+        $this->assertStringContainsString('<tpAmb>1</tpAmb>', $r['xml_envio']);
+    }
+
+    public function testNo102ErroDeEsquemaNaoReenvia(): void
+    {
+        $r = $this->servico([[400, ['erros' => [['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+            'Complemento' => "The element 'infDPS' has invalid child element 'cLocEmi'. List of possible elements expected: 'cMotivoEmisTI, finNFSe'."]]]]])
+            ->emitir(['leiaute' => '1.02'] + self::config(), DpsTest::dados());
+
+        $this->assertFalse($r['sucesso']);
+        $this->assertCount(1, $this->sefin->chamadas);
+    }
+
+    public function testCancelamentoUsaOLeiauteDoAmbiente(): void
+    {
+        $r = $this->servico([[201, ['eventoXmlGZipB64' => self::eventoGzip()]]])
+            ->cancelar(['ambiente' => 'hom'] + self::config(), self::dadosCancelamento());
+        $this->assertStringContainsString('<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">', $r['xml_envio']);
+
+        $r = $this->servico([[201, ['eventoXmlGZipB64' => self::eventoGzip()]]])
+            ->cancelar(self::config(), self::dadosCancelamento());
+        $this->assertStringContainsString('versao="1.01"', $r['xml_envio']);
+
+        $r = $this->servico([[201, ['eventoXmlGZipB64' => self::eventoGzip()]]])
+            ->cancelar(['leiaute' => '1.02'] + self::config(), self::dadosCancelamento());
+        $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
+    }
 }

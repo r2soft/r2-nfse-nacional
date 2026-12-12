@@ -11,8 +11,10 @@ final class PedidoCancelamento
     public const CODIGO_EVENTO = '101101';
     public const MOTIVOS = [1 => 'Erro na Emissão', 2 => 'Serviço não Prestado', 9 => 'Outros'];
 
-    public static function xml(string $chave, string $cpfCnpjAutor, int $cMotivo, string $xMotivo, string $ambiente, \DateTimeImmutable $agora): string
+    /** $leiaute: o mesmo da DPS no ambiente (1.01 ou 1.02); no evento só muda o versao. */
+    public static function xml(string $chave, string $cpfCnpjAutor, int $cMotivo, string $xMotivo, string $ambiente, \DateTimeImmutable $agora, string $leiaute = Dps::LEIAUTE_101): string
     {
+        Dps::validarLeiaute($leiaute);
         $chave = preg_replace('/\D/', '', $chave);
         if (strlen($chave) !== 50) {
             throw new NfseNacionalException('Chave de acesso da NFS-e deve ter 50 dígitos.');
@@ -36,7 +38,7 @@ final class PedidoCancelamento
 
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $ped = $doc->appendChild($doc->createElementNS(Dps::NS, 'pedRegEvento'));
-        $ped->setAttribute('versao', '1.01');
+        $ped->setAttribute('versao', $leiaute);
         $inf = self::el($ped, 'infPedReg');
         $inf->setAttribute('Id', 'PRE' . $chave . self::CODIGO_EVENTO);
 
