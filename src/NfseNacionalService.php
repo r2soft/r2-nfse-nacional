@@ -61,6 +61,13 @@ class NfseNacionalService
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, true));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
+            // Rede de segurança da virada da produção: o 1.01 do padrão foi recusado pela versão
+            // (E1235 em TVerNFSe). A recusa de esquema não gera nota, então reenviar uma vez,
+            // com o mesmo Id (mesmo número e série), no 1.02. Com 'leiaute' => '1.01' fixado na config, não reenvia.
+            if ($leiaute === Dps::LEIAUTE_101 && !self::leiauteFixado($config) && self::recusouVersao($status, $json)) {
+                $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, false, Dps::LEIAUTE_102));
+                [$status, $json] = $cliente->enviarDps($xmlEnvio);
+            }
         } catch (SefinSemResposta $e) {
             return self::falha($xmlEnvio, self::SEM_RESPOSTA . $e->getMessage());
         }
@@ -304,6 +311,27 @@ class NfseNacionalService
         }
         $no = $doc->getElementsByTagNameNS(Dps::NS, 'nNFSe')->item(0);
         return $no ? trim($no->textContent) : null;
+    }
+
+    private static function leiauteFixado(array $config): bool
+    {
+        return trim((string) ($config['leiaute'] ?? '')) !== '';
+    }
+
+    /** E1235 (esquema) no atributo versao (tipo TVerNFSe): a Sefin já exige o leiaute 1.02. */
+    private static function recusouVersao(int $status, ?array $json): bool
+    {
+        if ($status !== 400) {
+            return false;
+        }
+        foreach (self::errosDe($json) ?? [] as $e) {
+            $codigo = $e['Codigo'] ?? $e['codigo'] ?? '';
+            $texto  = ($e['Complemento'] ?? $e['complemento'] ?? '') . ' ' . ($e['Descricao'] ?? $e['descricao'] ?? '');
+            if ($codigo === 'E1235' && (strpos($texto, 'TVerNFSe') !== false || strpos($texto, "'versao'") !== false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** E1235 (esquema) apontando finNFSe: a Sefin já valida pelo leiaute da reforma tributária. */

@@ -347,4 +347,82 @@ class NfseNacionalServiceTest extends TestCase
             ->cancelar(['leiaute' => '1.02'] + self::config(), self::dadosCancelamento());
         $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
     }
+
+    private const RECUSA_VERSAO = [400, ['erros' => [['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+        'Complemento' => "The 'versao' attribute is invalid - The value '1.01' is invalid according to its datatype 'http://www.sped.fazenda.gov.br/nfse:TVerNFSe' - The Pattern constraint failed."]]]];
+
+    /** Id da infDPS de cada DPS enviada: o reenvio não pode mudar o número nem a série. */
+    private function idsEnviados(): array
+    {
+        return array_map(static function (array $chamada): string {
+            $xml = gzdecode(base64_decode(json_decode($chamada[2], true)['dpsXmlGZipB64']));
+            preg_match('/<infDPS Id="([^"]+)"/', $xml, $m);
+            return $m[1];
+        }, $this->sefin->chamadas);
+    }
+
+    public function testProducaoNo101ReenviaUmaVezNo102QuandoASefinRecusaAVersao(): void
+    {
+        $r = $this->servico([self::RECUSA_VERSAO, [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('10')]]])
+            ->emitir(self::config(), DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertSame('10', $r['numero_nfse']);
+        $this->assertCount(2, $this->sefin->chamadas);
+        $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
+        $ids = $this->idsEnviados();
+        $this->assertSame($ids[0], $ids[1], 'mesmo número e série da DPS: a recusa de esquema não gera nota nem consome número');
+    }
+
+    public function testReenvioNo102TambemRecusadoDevolveARecusaSemTerceiroEnvio(): void
+    {
+        $r = $this->servico([self::RECUSA_VERSAO, [400, ['erros' => [['Codigo' => 'E0188', 'Descricao' => 'CNPJ do tomador informado na DPS é inválido.']]]]])
+            ->emitir(self::config(), DpsTest::dados());
+
+        $this->assertFalse($r['sucesso']);
+        $this->assertCount(2, $this->sefin->chamadas);
+        $this->assertSame('E0188 – CNPJ do tomador informado na DPS é inválido.', $r['mensagem']);
+    }
+
+    public function testReenvioRtcDo101QueCaiNaVersaoVaiAo102(): void
+    {
+        $r = $this->servico([
+            [400, ['erros' => [['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+                'Complemento' => "The element 'infDPS' has invalid child element 'cLocEmi'. List of possible elements expected: 'cMotivoEmisTI, finNFSe'."]]]],
+            self::RECUSA_VERSAO,
+            [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('11')]],
+        ])->emitir(self::config(), DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertCount(3, $this->sefin->chamadas);
+        $this->assertSame(1, count(array_unique($this->idsEnviados())));
+    }
+
+    public function testRecusaDeVersaoNoFormatoErroObjetoUnicoTambemReenvia(): void
+    {
+        $recusa = [400, ['erro' => ['codigo' => 'E1235', 'descricao' => 'Falha no esquema XML do DF-e.',
+            'complemento' => "The 'versao' attribute is invalid - The value '1.01' is invalid according to its datatype 'http://www.sped.fazenda.gov.br/nfse:TVerNFSe' - The Pattern constraint failed."]]];
+        $r = $this->servico([$recusa, [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('12')]]])
+            ->emitir(self::config(), DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertCount(2, $this->sefin->chamadas);
+    }
+
+    public function testLeiaute101FixadoNaConfigNaoReenviaNo102(): void
+    {
+        $r = $this->servico([self::RECUSA_VERSAO])->emitir(['leiaute' => '1.01'] + self::config(), DpsTest::dados());
+
+        $this->assertFalse($r['sucesso']);
+        $this->assertCount(1, $this->sefin->chamadas);
+        $this->assertStringContainsString('E1235', $r['mensagem']);
+    }
+
+    public function testRecusaDeVersaoNo102NaoReenvia(): void
+    {
+        $r = $this->servico([self::RECUSA_VERSAO])->emitir(['ambiente' => 'hom'] + self::config(), DpsTest::dados());
+
+        $this->assertFalse($r['sucesso']);
+        $this->assertCount(1, $this->sefin->chamadas);
+    }
 }

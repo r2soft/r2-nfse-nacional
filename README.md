@@ -38,6 +38,7 @@ A NT SE/CGNFS-e 009 (Release 3) trouxe o leiaute 1.02. Pelo cronograma oficial, 
   - `cNBS` antes de `xDescServ`;
   - imóvel com `cMun` e `gUnidImob`.
 - **Campos do Simples da NT 009** (`regApIBSCBSSN` e `cAtvSN`, item 2.4): ficam **fora** do 1.02, porque o XSD oficial de 08/12/2026 ainda não os tem. Eles chegam na Release 4, prevista para 24/12/2026. `ibscbs_cativsn` e `ibscbs_regime_sn` continuam aceitos e só saem no reenvio RTC do 1.01.
+- **Rede de segurança da virada da produção:** na produção com o leiaute padrão (sem `leiaute` na config), uma recusa E1235 no atributo `versao` (tipo `TVerNFSe`) faz o pacote reenviar a DPS uma vez em 1.02, com o mesmo Id, número e série. A recusa de esquema não gera nota, então o reenvio não duplica nem consome número. Com `'leiaute' => '1.01'` fixado na config, não há reenvio.
 - **Cancelamento (evento 101101):** usa o mesmo leiaute do ambiente (`pedRegEvento versao="1.02"`).
 - **DANFSe:** lê `dest`, `indDest` e `finNFSe` nos dois lugares (dentro de `IBSCBS` no 1.01, em `infDPS` no 1.02).
 - **Testes:** a DPS e o cancelamento, assinados, são validados contra os XSD oficiais 1.01 e 1.02 (`tests/fixtures/xsd`, com a origem, a data e o sha256 dos pacotes).
