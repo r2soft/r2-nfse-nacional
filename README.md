@@ -1,6 +1,6 @@
 # r2soft/nfse-nacional
 
-Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 assinada (XMLDSig RSA-SHA256), enviada com mTLS usando o certificado A1 da empresa.
+Emissão de NFS-e pelo padrão nacional (API Sefin Nacional): DPS 1.01 ou 1.02 assinada (XMLDSig RSA-SHA256), enviada com mTLS usando o certificado A1 da empresa.
 
 Tem o mesmo contrato do `r2soft/nfse-megasoft`. O consumer da fila escolhe o provedor pela configuração da empresa.
 
@@ -16,13 +16,35 @@ $r = $service->emitir(
 
 
 - `mensagem` começando por `Sem resposta da Sefin:` quer dizer que a nota pode ter saído. Antes de gravar erro, chame `consultar()` com `numero_rps`, `serie`, `codigo_municipio`, `prestador_cpf_cnpj` e `prestador_tipo`.
-- Esquema da reforma tributária: se a Sefin recusar com E1235 pedindo `finNFSe`, a DPS é reenviada uma vez no leiaute novo (com `finNFSe`; o Simples sem IBS/CBS vai sem `cNBS`). Em 11/2026 a produção restrita já usa esse esquema e a produção ainda não.
+- Esquema da reforma tributária, só no leiaute 1.01: se a Sefin recusar com E1235 pedindo `finNFSe`, a DPS é reenviada uma vez na forma da NT 009, ainda com `versao="1.01"` (com `finNFSe`; o Simples sem IBS/CBS vai sem `cNBS`). No 1.02 a forma já é essa e não há reenvio.
 - Regimes: Simples Nacional ME/EPP (`optante_simples_nacional` = 1), sem retenção, e não optante (= 2). MEI lança `NfseNacionalException`.
 - Simples com IBS/CBS: `ibscbs_cst`, `ibscbs_cclasstrib` e `ibscbs_cindop` juntos ligam o grupo (exige `numero_nbs`). Sem os três, o XML é o mesmo de antes. No leiaute da NT 009, `ibscbs_cativsn` (2 dígitos) e `ibscbs_regime_sn` (1, 2 ou 3) vão juntos quando a atividade estiver preenchida.
 - Não optante: `numero_nbs`, `ibscbs_cst`, `ibscbs_cclasstrib` e `ibscbs_cindop` são obrigatórios. `ibscbs_tpoper` (1, 4 ou 5) é obrigatório nos subitens 10.05 e 17.12. `imovel` é obrigatório quando o `cIndOp` é de operação com imóvel.
 - Retenções (só não optante): `iss_retido` (bool; também aceita 1 = sim e 2 = não, como no Megasoft), `valor_irrf` e `valor_csll` (número com ponto decimal).
 - `ambiente`: `prod` usa sefin.nfse.gov.br; qualquer outro valor usa a produção restrita.
+- `leiaute` (config, opcional): `'1.01'` ou `'1.02'`. Sem ele, o padrão é 1.01 em qualquer ambiente, como na 1.5. Veja "Novidades da 1.6".
+- `reenvio_leiaute_1_02` (config, opcional, `true` liga): rede de segurança da virada para o 1.02. Fica desligada por padrão. Veja "Novidades da 1.6".
 - Link público da nota: `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}`.
+
+## Novidades da 1.6: leiaute DPS 1.02 (compatível com 1.5)
+
+A NT SE/CGNFS-e 009 (Release 3) trouxe o leiaute 1.02. Pelo cronograma oficial, ele entrou na produção restrita em 07/12/2026 e na produção em 08/12/2026. Desde então a produção restrita recusa `versao="1.01"` com E1235 (`TVerNFSe`). A produção ainda aceita 1.01.
+
+**Nada muda para quem já usa o pacote.** Com a config de hoje (sem `leiaute` nem `reenvio_leiaute_1_02`), a 1.6 gera o mesmo resultado que a 1.5.0, byte a byte. Isso vale para o XML da DPS e do cancelamento, para os retornos e as requisições de emitir, consultar, cancelar, situacaoCancelamento e xmlNfse, para as mensagens e para os dados do DANFSe. O `tests/Regressao/RegressaoV150Test` prova isso contra a saída gravada da tag v1.5.0. As assinaturas públicas também continuam as mesmas; os parâmetros novos são opcionais e ficam no fim.
+
+- **Padrão:** 1.01 em qualquer ambiente, como na 1.5.
+- **Usar o 1.02:** `$config['leiaute'] = '1.02'`, obrigatório na produção restrita desde 07/12/2026, e na produção quando a Sefin exigir.
+- **O que o 1.02 gera:**
+  - `versao="1.02"`;
+  - `finNFSe` = 0 e `indDest` = 0 sempre em `infDPS`;
+  - `CST` e `cClassTrib` em `IBSCBS/valores/trib`;
+  - `cNBS` antes de `xDescServ`;
+  - imóvel com `cMun` e `gUnidImob`.
+- **Campos do Simples da NT 009** (`regApIBSCBSSN` e `cAtvSN`, item 2.4): ficam **fora** do 1.02, porque o XSD oficial de 08/12/2026 ainda não os tem. Eles chegam na Release 4, prevista para 24/12/2026. `ibscbs_cativsn` e `ibscbs_regime_sn` continuam aceitos e só saem no reenvio RTC do 1.01.
+- **Rede de segurança da virada (opcional, desligada por padrão):** com `$config['reenvio_leiaute_1_02'] = true` e o leiaute 1.01, uma recusa E1235 no atributo `versao` (tipo `TVerNFSe`) faz o pacote reenviar a DPS uma vez em 1.02, com o mesmo Id, número e série. A recusa de esquema não gera nota, então o reenvio não duplica nem consome número. Outros E1235 (de campo, sem relação com a versão) não disparam o reenvio. Só `true` liga a opção: `'1'`, `1` ou `'sim'` não ligam. Para registrar o reenvio, passe o terceiro argumento do construtor, `new NfseNacionalService(null, null, fn (string $msg, array $ctx) => Log::warning($msg, $ctx))`. O contexto leva só evento, ambiente, de, para e código, sem CPF/CNPJ, número, chave ou XML.
+- **Cancelamento (evento 101101):** usa o leiaute da config (`pedRegEvento versao="1.02"` com `leiaute` 1.02; sem ele, 1.01).
+- **DANFSe:** lê `dest`, `indDest` e `finNFSe` nos dois lugares (dentro de `IBSCBS` no 1.01, em `infDPS` no 1.02).
+- **Testes:** a DPS e o cancelamento, assinados, são validados contra os XSD oficiais 1.01 e 1.02 (`tests/fixtures/xsd`, com a origem, a data e o sha256 dos pacotes). A regressão contra a v1.5.0 está em `tests/Regressao`; para gravar de novo a referência, veja `tests/Regressao/gerar-saida.php`.
 
 ## Novidades da 1.5 (opcionais, compatível com 1.4)
 
@@ -57,7 +79,7 @@ $r = $service->cancelar(
 // $r: sucesso, xml_envio, xml_retorno, mensagem
 ```
 
-- `motivo_codigo`: 1 (Erro na Emissão), 2 (Serviço não Prestado) ou 9 (Outros). Envia o evento 101101 (`pedRegEvento` 1.01) assinado.
+- `motivo_codigo`: 1 (Erro na Emissão), 2 (Serviço não Prestado) ou 9 (Outros). Envia o evento 101101 (`pedRegEvento` no leiaute da config `leiaute`; sem ele, 1.01) assinado.
 - Vale a mesma regra do `Sem resposta da Sefin:` — o cancelamento pode ter sido registrado; consulte a nota antes de tratar como erro.
 
 ## PDF da NFS-e (DANFSe v2.0)

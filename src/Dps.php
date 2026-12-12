@@ -3,18 +3,28 @@
 namespace R2soft\NfseNacional;
 
 /**
- * DPS 1.01 (sem assinatura) a partir do $dadosRps do consumer.
+ * DPS (sem assinatura) a partir do $dadosRps do consumer, no leiaute 1.01 ou 1.02.
  * Conteúdo e ordem dos campos seguem a NFS-e 3850 de Jaraguá/GO, aceita pela Sefin em 2026.
  * Dois regimes: Simples Nacional ME/EPP (1), sem retenção e com o grupo IBSCBS só quando os códigos
  * vierem, e não optante (2), com o grupo obrigatório e retenções opcionais. MEI não foi validado e é recusado.
  *
  * $leiauteRtc = esquema da NT 009, já ativo na produção restrita em 11/2026: finNFSe e indDest sobem
- * para infDPS, cNBS vem antes de xDescServ e o grupo IBSCBS muda de forma. A produção ainda usa o atual.
+ * para infDPS, cNBS vem antes de xDescServ e o grupo IBSCBS muda de forma. No 1.01 ele só é usado no reenvio
+ * em que a Sefin pede o finNFSe.
+ *
+ * Leiaute 1.02 (NT 009, Release 3: produção restrita em 07/12/2026 e produção em 08/12/2026) = versao="1.02"
+ * com a forma da NT 009. finNFSe e indDest vão sempre em infDPS, com ou sem IBS/CBS. Segue o XSD oficial de
+ * 08/12/2026 onde ele diverge da NT: regApIBSCBSSN e cAtvSN (item 2.4) ficam fora até a Release 4 (24/12/2026),
+ * porque o esquema ainda não os aceita.
  */
 final class Dps
 {
     public const NS = 'http://www.sped.fazenda.gov.br/nfse';
+    /** Leiaute padrão de quem chama Dps::xml sem informar o leiaute (compatibilidade com a 1.5). */
     public const VERSAO = '1.01';
+    public const LEIAUTE_101 = '1.01';
+    public const LEIAUTE_102 = '1.02';
+    public const LEIAUTES = [self::LEIAUTE_101, self::LEIAUTE_102];
     public const VER_APLIC = 'R2-NFSE-NAC-1.0';
     public const SERIE_PADRAO = '2';
 
@@ -22,6 +32,13 @@ final class Dps
     private const IND_OP_IMOVEL = ['020101', '020201', '020202', '020301', '020401'];
     /** Subitens em que tpOper é obrigatório; nos outros é proibido (E0903 e E0904). */
     private const SUBITENS_TP_OPER = ['1005', '1712'];
+
+    public static function validarLeiaute(string $leiaute): void
+    {
+        if (!in_array($leiaute, self::LEIAUTES, true)) {
+            throw new NfseNacionalException("Leiaute da DPS \"{$leiaute}\" não suportado: use 1.01 ou 1.02.");
+        }
+    }
 
     /** "DPS" + cLocEmi(7) + tipo de inscrição (1 CPF, 2 CNPJ) + inscrição(14) + série(5) + nDPS(15). */
     public static function id(string $codigoMunicipio, string $tipo, string $cpfCnpj, string $serie, string $numero): string
@@ -33,8 +50,11 @@ final class Dps
             . str_pad(ltrim(self::digitos($numero), '0'), 15, '0', STR_PAD_LEFT);
     }
 
-    public static function xml(array $d, string $ambiente, \DateTimeImmutable $agora, bool $leiauteRtc = false): string
+    public static function xml(array $d, string $ambiente, \DateTimeImmutable $agora, bool $leiauteRtc = false, string $leiaute = self::LEIAUTE_101): string
     {
+        self::validarLeiaute($leiaute);
+        $v102       = $leiaute === self::LEIAUTE_102;
+        $leiauteRtc = $leiauteRtc || $v102;
         $optante = (int) ($d['optante_simples_nacional'] ?? 0);
         if (!in_array($optante, [1, 2], true)) {
             throw new NfseNacionalException('Padrão nacional só suportado para Simples Nacional ME/EPP (1) ou não optante (2).');
@@ -65,12 +85,12 @@ final class Dps
         if ($comIbsCbs) {
             self::validarIbsCbs($d, $cTribNac);
         }
-        // regApIBSCBSSN e cAtvSN só existem no leiaute da NT 009 e andam juntos.
-        $atividadeSn = $simples && $comIbsCbs && $leiauteRtc ? self::atividadeSn($d) : '';
+        // regApIBSCBSSN e cAtvSN só existem no leiaute da NT 009 e andam juntos; o XSD 1.02 ainda não os tem (Release 4).
+        $atividadeSn = $simples && $comIbsCbs && $leiauteRtc && !$v102 ? self::atividadeSn($d) : '';
 
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $dps = $doc->appendChild($doc->createElementNS(self::NS, 'DPS'));
-        $dps->setAttribute('versao', self::VERSAO);
+        $dps->setAttribute('versao', $leiaute);
         $inf = self::el($dps, 'infDPS');
         $inf->setAttribute('Id', self::id($municipio, $tipoPrest, $docPrest, $serie, $numero));
 
@@ -123,7 +143,7 @@ final class Dps
             }
         }
 
-        if ($comIbsCbs && $leiauteRtc) {
+        if (($comIbsCbs && $leiauteRtc) || $v102) {
             self::el($inf, 'indDest', '0');
         }
 

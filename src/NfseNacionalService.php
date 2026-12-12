@@ -17,9 +17,16 @@ class NfseNacionalService
     private $fabricaCliente;
     /** @var callable */
     private $relogio;
+    /** @var callable|null fn(string $mensagem, array $contexto): void — avisos operacionais, sem dado sensível */
+    private $aviso;
 
-    public function __construct(?callable $fabricaCliente = null, ?callable $relogio = null)
+    /**
+     * $aviso (opcional): recebe avisos operacionais, hoje só o reenvio em 1.02 da rede de segurança.
+     * O contexto não leva CPF/CNPJ, número, chave nem XML; ligue no logger da aplicação (ex.: Log::warning).
+     */
+    public function __construct(?callable $fabricaCliente = null, ?callable $relogio = null, ?callable $aviso = null)
     {
+        $this->aviso = $aviso;
         $this->fabricaCliente = $fabricaCliente ?? static function (string $ambiente, string $pfx, string $senha): SefinClient {
             return new SefinClient($ambiente, $pfx, $senha);
         };
@@ -28,21 +35,48 @@ class NfseNacionalService
         };
     }
 
+    /**
+     * Leiaute da DPS e dos eventos: $config['leiaute'] ('1.01' ou '1.02'). Sem a chave, 1.01 em qualquer
+     * ambiente, igual à 1.5: quem já usa o pacote não muda de comportamento ao atualizar. A produção restrita
+     * só aceita 1.02 desde 07/12/2026, então quem emite nela deve passar 'leiaute' => '1.02'.
+     */
+    public static function leiaute(array $config): string
+    {
+        $leiaute = trim((string) ($config['leiaute'] ?? ''));
+        if ($leiaute === '') {
+            return Dps::LEIAUTE_101;
+        }
+        Dps::validarLeiaute($leiaute);
+        return $leiaute;
+    }
+
     public function emitir(array $config, array $dados): array
     {
         $ambiente = (string) ($config['ambiente'] ?? 'hom');
+        $leiaute  = self::leiaute($config);
         [$pfx, $senha] = self::certificado($config);
         $assinador = new AssinadorXml($pfx, $senha);
         $agora     = ($this->relogio)();
-        $xmlEnvio  = $assinador->assinar(Dps::xml($dados, $ambiente, $agora));
+        $xmlEnvio  = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, false, $leiaute));
         $cliente   = ($this->fabricaCliente)($ambiente, $pfx, $senha);
 
         try {
             [$status, $json] = $cliente->enviarDps($xmlEnvio);
-            // Sefin já no esquema da reforma tributária: a DPS foi recusada (não virou nota),
-            // então reenviar uma vez, com o mesmo Id, no leiaute novo.
-            if (self::pedeLeiauteRtc($status, $json)) {
+            // 1.01 com a Sefin já no esquema da reforma tributária: a DPS foi recusada (não virou nota),
+            // então reenviar uma vez, com o mesmo Id, no leiaute novo. No 1.02 a forma já é essa.
+            if ($leiaute === Dps::LEIAUTE_101 && self::pedeLeiauteRtc($status, $json)) {
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, true));
+                [$status, $json] = $cliente->enviarDps($xmlEnvio);
+            }
+            // Rede de segurança opcional ('reenvio_leiaute_1_02' => true): o 1.01 foi recusado pela versão
+            // (E1235 em TVerNFSe). A recusa de esquema não gera nota, então reenviar uma vez,
+            // com o mesmo Id (mesmo número e série), no 1.02. Desligada por padrão, como na 1.5.
+            if ($leiaute === Dps::LEIAUTE_101 && self::reenvioLigado($config) && self::recusouVersao($status, $json)) {
+                $this->avisar(
+                    'nfse-nacional: Sefin recusou a versão 1.01 (E1235 em TVerNFSe); DPS reenviada uma vez no leiaute 1.02',
+                    ['evento' => 'reenvio_leiaute_102', 'ambiente' => $ambiente, 'de' => Dps::LEIAUTE_101, 'para' => Dps::LEIAUTE_102, 'codigo' => 'E1235']
+                );
+                $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, false, Dps::LEIAUTE_102));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
         } catch (SefinSemResposta $e) {
@@ -84,7 +118,8 @@ class NfseNacionalService
             (int) ($dados['motivo_codigo'] ?? 0),
             (string) ($dados['motivo_texto'] ?? ''),
             $ambiente,
-            $agora
+            $agora,
+            self::leiaute($config)
         );
         $assinado = (new AssinadorXml($pfx, $senha))->assinar($xml, 'infPedReg');
         $cliente  = ($this->fabricaCliente)($ambiente, $pfx, $senha);
@@ -287,6 +322,39 @@ class NfseNacionalService
         }
         $no = $doc->getElementsByTagNameNS(Dps::NS, 'nNFSe')->item(0);
         return $no ? trim($no->textContent) : null;
+    }
+
+    private function avisar(string $mensagem, array $contexto): void
+    {
+        if ($this->aviso === null) {
+            return;
+        }
+        // O aviso é só operacional: falha no logger da aplicação não pode impedir o reenvio nem vazar do emitir().
+        try {
+            ($this->aviso)($mensagem, $contexto);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private static function reenvioLigado(array $config): bool
+    {
+        return ($config['reenvio_leiaute_1_02'] ?? false) === true;
+    }
+
+    /** E1235 (esquema) no atributo versao (tipo TVerNFSe): a Sefin já exige o leiaute 1.02. */
+    private static function recusouVersao(int $status, ?array $json): bool
+    {
+        if ($status !== 400) {
+            return false;
+        }
+        foreach (self::errosDe($json) ?? [] as $e) {
+            $codigo = $e['Codigo'] ?? $e['codigo'] ?? '';
+            $texto  = ($e['Complemento'] ?? $e['complemento'] ?? '') . ' ' . ($e['Descricao'] ?? $e['descricao'] ?? '');
+            if ($codigo === 'E1235' && (strpos($texto, 'TVerNFSe') !== false || strpos($texto, "'versao'") !== false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** E1235 (esquema) apontando finNFSe: a Sefin já valida pelo leiaute da reforma tributária. */
