@@ -326,8 +326,13 @@ class NfseNacionalService
 
     private function avisar(string $mensagem, array $contexto): void
     {
-        if ($this->aviso !== null) {
+        if ($this->aviso === null) {
+            return;
+        }
+        // O aviso é só operacional: falha no logger da aplicação não pode impedir o reenvio nem vazar do emitir().
+        try {
             ($this->aviso)($mensagem, $contexto);
+        } catch (\Throwable $e) {
         }
     }
 

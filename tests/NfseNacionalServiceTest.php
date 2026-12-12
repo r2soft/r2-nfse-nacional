@@ -457,6 +457,21 @@ class NfseNacionalServiceTest extends TestCase
         }
     }
 
+    public function testFalhaNoAvisoNaoImpedeOReenvioNo102(): void
+    {
+        $this->sefin = new SefinFalsa([self::RECUSA_VERSAO, [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('15')]]]);
+        $servico = new NfseNacionalService(function () {
+            return $this->sefin;
+        }, null, static function (): void {
+            throw new \RuntimeException('logger fora do ar');
+        });
+
+        $r = $servico->emitir(self::comReenvio(), DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
+    }
+
     public function testSemReenvioNaoHaAviso(): void
     {
         $avisos = [];
