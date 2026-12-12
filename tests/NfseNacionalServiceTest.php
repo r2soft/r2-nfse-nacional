@@ -407,6 +407,35 @@ class NfseNacionalServiceTest extends TestCase
         $this->assertSame(1, count(array_unique($this->idsEnviados())));
     }
 
+    private const RECUSA_FINNFSE_E_VERSAO = [400, ['erros' => [
+        ['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+            'Complemento' => "The element 'infDPS' has invalid child element 'cLocEmi'. List of possible elements expected: 'cMotivoEmisTI, finNFSe'."],
+        ['Codigo' => 'E1235', 'Descricao' => 'Falha no esquema XML do DF-e.',
+            'Complemento' => "The 'versao' attribute is invalid - The value '1.01' is invalid according to its datatype 'http://www.sped.fazenda.gov.br/nfse:TVerNFSe' - The Pattern constraint failed."],
+    ]]];
+
+    public function testRecusaComFinNFSeEVersaoEReenvioLigadoVaiDiretoAo102(): void
+    {
+        $r = $this->servico([self::RECUSA_FINNFSE_E_VERSAO, [201, ['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::nfseGzip('15')]]])
+            ->emitir(self::comReenvio(), DpsTest::dados());
+
+        $this->assertTrue($r['sucesso']);
+        $this->assertCount(2, $this->sefin->chamadas);
+        $this->assertStringContainsString('versao="1.01"', gzdecode(base64_decode(json_decode($this->sefin->chamadas[0][2], true)['dpsXmlGZipB64'])));
+        $this->assertStringContainsString('versao="1.02"', $r['xml_envio']);
+        $this->assertSame(1, count(array_unique($this->idsEnviados())));
+    }
+
+    public function testRecusaComFinNFSeEVersaoSemReenvioSegueORtcDa15(): void
+    {
+        $r = $this->servico([self::RECUSA_FINNFSE_E_VERSAO, self::RECUSA_VERSAO])->emitir(self::config(), DpsTest::dados());
+
+        $this->assertFalse($r['sucesso']);
+        $this->assertCount(2, $this->sefin->chamadas);
+        $this->assertStringContainsString('versao="1.01"', $r['xml_envio']);
+        $this->assertStringContainsString('<finNFSe>0</finNFSe>', $r['xml_envio']);
+    }
+
     public function testRecusaDeVersaoNoFormatoErroObjetoUnicoTambemReenvia(): void
     {
         $recusa = [400, ['erro' => ['codigo' => 'E1235', 'descricao' => 'Falha no esquema XML do DF-e.',

@@ -64,7 +64,10 @@ class NfseNacionalService
             [$status, $json] = $cliente->enviarDps($xmlEnvio);
             // 1.01 com a Sefin já no esquema da reforma tributária: a DPS foi recusada (não virou nota),
             // então reenviar uma vez, com o mesmo Id, no leiaute novo. No 1.02 a forma já é essa.
-            if ($leiaute === Dps::LEIAUTE_101 && self::pedeLeiauteRtc($status, $json)) {
+            // Com o reenvio ligado e a versão já recusada na primeira resposta, o RTC 1.01 seria recusado
+            // de novo: pular direto para o 1.02 abaixo.
+            $versaoRecusada = self::reenvioLigado($config) && self::recusouVersao($status, $json);
+            if ($leiaute === Dps::LEIAUTE_101 && !$versaoRecusada && self::pedeLeiauteRtc($status, $json)) {
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, true));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
