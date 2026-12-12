@@ -144,10 +144,11 @@ class Leiaute102Test extends TestCase
         $this->assertSame($leiaute, self::xp($xml)->evaluate('string(/n:pedRegEvento/@versao)'));
     }
 
-    public function testLeiautePadraoEh102NaHomologacaoE101NaProducao(): void
+    public function testLeiautePadraoEh101EmTodoAmbienteComoNa15(): void
     {
-        $this->assertSame(Dps::LEIAUTE_102, NfseNacionalService::leiaute(['ambiente' => 'hom']));
-        $this->assertSame(Dps::LEIAUTE_102, NfseNacionalService::leiaute([]));
+        $this->assertSame(Dps::LEIAUTE_101, NfseNacionalService::leiaute(['ambiente' => 'hom']));
+        $this->assertSame(Dps::LEIAUTE_101, NfseNacionalService::leiaute([]));
+        $this->assertSame(Dps::LEIAUTE_102, NfseNacionalService::leiaute(['ambiente' => 'hom', 'leiaute' => '1.02']));
         $this->assertSame(Dps::LEIAUTE_101, NfseNacionalService::leiaute(['ambiente' => 'prod']));
         $this->assertSame(Dps::LEIAUTE_102, NfseNacionalService::leiaute(['ambiente' => 'prod', 'leiaute' => '1.02']));
         $this->assertSame(Dps::LEIAUTE_101, NfseNacionalService::leiaute(['ambiente' => 'hom', 'leiaute' => '1.01']));

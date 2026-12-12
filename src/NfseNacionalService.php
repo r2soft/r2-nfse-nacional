@@ -17,9 +17,16 @@ class NfseNacionalService
     private $fabricaCliente;
     /** @var callable */
     private $relogio;
+    /** @var callable|null fn(string $mensagem, array $contexto): void — avisos operacionais, sem dado sensível */
+    private $aviso;
 
-    public function __construct(?callable $fabricaCliente = null, ?callable $relogio = null)
+    /**
+     * $aviso (opcional): recebe avisos operacionais, hoje só o reenvio em 1.02 da rede de segurança.
+     * O contexto não leva CPF/CNPJ, número, chave nem XML; ligue no logger da aplicação (ex.: Log::warning).
+     */
+    public function __construct(?callable $fabricaCliente = null, ?callable $relogio = null, ?callable $aviso = null)
     {
+        $this->aviso = $aviso;
         $this->fabricaCliente = $fabricaCliente ?? static function (string $ambiente, string $pfx, string $senha): SefinClient {
             return new SefinClient($ambiente, $pfx, $senha);
         };
@@ -29,15 +36,15 @@ class NfseNacionalService
     }
 
     /**
-     * Leiaute da DPS e dos eventos: $config['leiaute'] ('1.01' ou '1.02'); sem ele, 1.02 na homologação
-     * (a produção restrita só aceita 1.02 desde 07/12/2026) e 1.01 na produção. Para a produção passar ao
-     * 1.02 quando a Sefin exigir, basta 'leiaute' => '1.02' na config.
+     * Leiaute da DPS e dos eventos: $config['leiaute'] ('1.01' ou '1.02'). Sem a chave, 1.01 em qualquer
+     * ambiente, igual à 1.5: quem já usa o pacote não muda de comportamento ao atualizar. A produção restrita
+     * só aceita 1.02 desde 07/12/2026, então quem emite nela deve passar 'leiaute' => '1.02'.
      */
     public static function leiaute(array $config): string
     {
         $leiaute = trim((string) ($config['leiaute'] ?? ''));
         if ($leiaute === '') {
-            return (string) ($config['ambiente'] ?? 'hom') === 'prod' ? Dps::LEIAUTE_101 : Dps::LEIAUTE_102;
+            return Dps::LEIAUTE_101;
         }
         Dps::validarLeiaute($leiaute);
         return $leiaute;
@@ -61,10 +68,14 @@ class NfseNacionalService
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, true));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
-            // Rede de segurança da virada da produção: o 1.01 do padrão foi recusado pela versão
+            // Rede de segurança opcional ('reenvio_leiaute_1_02' => true): o 1.01 foi recusado pela versão
             // (E1235 em TVerNFSe). A recusa de esquema não gera nota, então reenviar uma vez,
-            // com o mesmo Id (mesmo número e série), no 1.02. Com 'leiaute' => '1.01' fixado na config, não reenvia.
-            if ($leiaute === Dps::LEIAUTE_101 && !self::leiauteFixado($config) && self::recusouVersao($status, $json)) {
+            // com o mesmo Id (mesmo número e série), no 1.02. Desligada por padrão, como na 1.5.
+            if ($leiaute === Dps::LEIAUTE_101 && self::reenvioLigado($config) && self::recusouVersao($status, $json)) {
+                $this->avisar(
+                    'nfse-nacional: Sefin recusou a versão 1.01 (E1235 em TVerNFSe); DPS reenviada uma vez no leiaute 1.02',
+                    ['evento' => 'reenvio_leiaute_102', 'ambiente' => $ambiente, 'de' => Dps::LEIAUTE_101, 'para' => Dps::LEIAUTE_102, 'codigo' => 'E1235']
+                );
                 $xmlEnvio = $assinador->assinar(Dps::xml($dados, $ambiente, $agora, false, Dps::LEIAUTE_102));
                 [$status, $json] = $cliente->enviarDps($xmlEnvio);
             }
@@ -313,9 +324,16 @@ class NfseNacionalService
         return $no ? trim($no->textContent) : null;
     }
 
-    private static function leiauteFixado(array $config): bool
+    private function avisar(string $mensagem, array $contexto): void
     {
-        return trim((string) ($config['leiaute'] ?? '')) !== '';
+        if ($this->aviso !== null) {
+            ($this->aviso)($mensagem, $contexto);
+        }
+    }
+
+    private static function reenvioLigado(array $config): bool
+    {
+        return ($config['reenvio_leiaute_1_02'] ?? false) === true;
     }
 
     /** E1235 (esquema) no atributo versao (tipo TVerNFSe): a Sefin já exige o leiaute 1.02. */

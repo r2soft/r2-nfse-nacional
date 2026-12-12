@@ -1,0 +1,619 @@
+{
+    "R2soft\\NfseNacional\\AssinadorXml": {
+        "constantes": [],
+        "metodos": {
+            "__construct": {
+                "estatico": false,
+                "retorno": null,
+                "params": [
+                    {
+                        "nome": "pfx",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "senha",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "assinar": {
+                "estatico": false,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "xmlDps",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "elemento",
+                        "tipo": "string",
+                        "opcional": true,
+                        "padrao": "'infDPS'"
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\Danfse\\DanfseDados": {
+        "constantes": {
+            "NS": "http://www.sped.fazenda.gov.br/nfse"
+        },
+        "metodos": {
+            "__construct": {
+                "estatico": false,
+                "retorno": null,
+                "params": [
+                    {
+                        "nome": "xml",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "opcoes",
+                        "tipo": "array",
+                        "opcional": true,
+                        "padrao": "array (\n)"
+                    }
+                ]
+            },
+            "doXml": {
+                "estatico": true,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "xml",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "opcoes",
+                        "tipo": "array",
+                        "opcional": true,
+                        "padrao": "array (\n)"
+                    }
+                ]
+            },
+            "paraArray": {
+                "estatico": false,
+                "retorno": "array",
+                "params": []
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\Danfse\\DanfseGerador": {
+        "constantes": [],
+        "metodos": {
+            "gerarHtml": {
+                "estatico": false,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "xml",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "opcoes",
+                        "tipo": "array",
+                        "opcional": true,
+                        "padrao": "array (\n)"
+                    }
+                ]
+            },
+            "gerarPdf": {
+                "estatico": false,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "xml",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "opcoes",
+                        "tipo": "array",
+                        "opcional": true,
+                        "padrao": "array (\n)"
+                    }
+                ]
+            },
+            "qrCode": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "conteudo",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\Danfse\\DanfseHtml": {
+        "constantes": [],
+        "metodos": {
+            "render": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "dados",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\Danfse\\Tabelas": {
+        "constantes": [],
+        "metodos": {
+            "descricao": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "tabela",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "codigo",
+                        "tipo": "?string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "municipio": {
+                "estatico": true,
+                "retorno": "?array",
+                "params": [
+                    {
+                        "nome": "cMun",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\Dps": {
+        "constantes": {
+            "LEIAUTES": [
+                "1.01",
+                "1.02"
+            ],
+            "LEIAUTE_101": "1.01",
+            "LEIAUTE_102": "1.02",
+            "NS": "http://www.sped.fazenda.gov.br/nfse",
+            "SERIE_PADRAO": "2",
+            "VERSAO": "1.01",
+            "VER_APLIC": "R2-NFSE-NAC-1.0"
+        },
+        "metodos": {
+            "id": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "codigoMunicipio",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "tipo",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "cpfCnpj",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "serie",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "numero",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "validarLeiaute": {
+                "estatico": true,
+                "retorno": "void",
+                "params": [
+                    {
+                        "nome": "leiaute",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "xml": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "d",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "ambiente",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "agora",
+                        "tipo": "DateTimeImmutable",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "leiauteRtc",
+                        "tipo": "bool",
+                        "opcional": true,
+                        "padrao": "false"
+                    },
+                    {
+                        "nome": "leiaute",
+                        "tipo": "string",
+                        "opcional": true,
+                        "padrao": "'1.01'"
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\NfseNacionalException": {
+        "constantes": [],
+        "metodos": []
+    },
+    "R2soft\\NfseNacional\\NfseNacionalService": {
+        "constantes": {
+            "SEM_RESPOSTA": "Sem resposta da Sefin: "
+        },
+        "metodos": {
+            "__construct": {
+                "estatico": false,
+                "retorno": null,
+                "params": [
+                    {
+                        "nome": "fabricaCliente",
+                        "tipo": "?callable",
+                        "opcional": true,
+                        "padrao": "NULL"
+                    },
+                    {
+                        "nome": "relogio",
+                        "tipo": "?callable",
+                        "opcional": true,
+                        "padrao": "NULL"
+                    },
+                    {
+                        "nome": "aviso",
+                        "tipo": "?callable",
+                        "opcional": true,
+                        "padrao": "NULL"
+                    }
+                ]
+            },
+            "cancelar": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "dados",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "consultar": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "dados",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "emitir": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "dados",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "leiaute": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "situacaoCancelamento": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "xmlNfse": {
+                "estatico": false,
+                "retorno": "?string",
+                "params": [
+                    {
+                        "nome": "config",
+                        "tipo": "array",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\PedidoCancelamento": {
+        "constantes": {
+            "CODIGO_EVENTO": "101101",
+            "MOTIVOS": {
+                "1": "Erro na Emissão",
+                "2": "Serviço não Prestado",
+                "9": "Outros"
+            }
+        },
+        "metodos": {
+            "xml": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "cpfCnpjAutor",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "cMotivo",
+                        "tipo": "int",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "xMotivo",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "ambiente",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "agora",
+                        "tipo": "DateTimeImmutable",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "leiaute",
+                        "tipo": "string",
+                        "opcional": true,
+                        "padrao": "'1.01'"
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\SefinClient": {
+        "constantes": {
+            "URL_HOM": "https://sefin.producaorestrita.nfse.gov.br/SefinNacional",
+            "URL_PROD": "https://sefin.nfse.gov.br/SefinNacional"
+        },
+        "metodos": {
+            "__construct": {
+                "estatico": false,
+                "retorno": null,
+                "params": [
+                    {
+                        "nome": "ambiente",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "pfx",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "senha",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "base",
+                        "tipo": "?string",
+                        "opcional": true,
+                        "padrao": "NULL"
+                    }
+                ]
+            },
+            "consultarDps": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "idDps",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "consultarEventos": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "tipoEvento",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "consultarNfse": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "enviarDps": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "xmlAssinado",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "registrarEvento": {
+                "estatico": false,
+                "retorno": "array",
+                "params": [
+                    {
+                        "nome": "chave",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    },
+                    {
+                        "nome": "xmlAssinado",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            },
+            "urlBase": {
+                "estatico": true,
+                "retorno": "string",
+                "params": [
+                    {
+                        "nome": "ambiente",
+                        "tipo": "string",
+                        "opcional": false,
+                        "padrao": null
+                    }
+                ]
+            }
+        }
+    },
+    "R2soft\\NfseNacional\\SefinSemResposta": {
+        "constantes": [],
+        "metodos": []
+    }
+}

@@ -11,7 +11,7 @@ final class PedidoCancelamento
     public const CODIGO_EVENTO = '101101';
     public const MOTIVOS = [1 => 'Erro na Emissão', 2 => 'Serviço não Prestado', 9 => 'Outros'];
 
-    /** $leiaute: o mesmo da DPS no ambiente (1.01 ou 1.02); no evento só muda o versao. */
+    /** $leiaute: o mesmo da DPS (1.01 ou 1.02, padrão 1.01 como na 1.5); no evento só muda o versao. */
     public static function xml(string $chave, string $cpfCnpjAutor, int $cMotivo, string $xMotivo, string $ambiente, \DateTimeImmutable $agora, string $leiaute = Dps::LEIAUTE_101): string
     {
         Dps::validarLeiaute($leiaute);
