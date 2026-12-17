@@ -179,6 +179,32 @@ class DpsLocacaoTest extends TestCase
         $this->assertSame('120.50', self::valor($xp, '//n:gAjusteBCLocImoveis[2]/n:vAjusteBCLocImoveis'));
     }
 
+    /**
+     * Aluguel residencial menor que o redutor social: o ajuste 04 é o valor usado na base (NT 009, "valor monetário
+     * utilizado"), limitado por quem chama a valor_total menos os outros ajustes. Limitado, passa no XSD 1.02;
+     * com o redutor cheio do mês, a soma dos ajustes passa do total e a nota é recusada.
+     */
+    public function testRedutorSocialMaiorQueOAluguelLimitadoAoTotal(): void
+    {
+        $residencial = static function (float $redutor): array {
+            return self::dados(
+                ['numero_nbs' => '1.1002.10.00', 'tomador_cpf_cnpj' => '52998224725'],
+                ['valor_total' => 500.00, 'unidades' => [['cib' => 'AB12CD34', 'ajustes' => [['tipo' => '04', 'valor' => $redutor]]]]]
+            );
+        };
+
+        $xml = self::gerar($residencial(500.00));
+        $xp  = self::xp($xml);
+        $this->assertSame('500.00', self::valor($xp, '//n:vServPrest/n:vServ'));
+        $this->assertSame('04', self::valor($xp, '//n:gAjusteBCLocImoveis/n:tpAjusteBCLocImoveis'));
+        $this->assertSame('500.00', self::valor($xp, '//n:gAjusteBCLocImoveis/n:vAjusteBCLocImoveis'));
+        $this->assertValidaNoXsd($xml);
+
+        $this->expectException(NfseNacionalException::class);
+        $this->expectExceptionMessage('não podem passar de locacao.valor_total');
+        self::gerar($residencial(651.00));
+    }
+
     /** vServ = pCopropriedade × vTotOper, e os descontos na mesma proporção, arredondados meio para cima. */
     public function testCopropriedadeCalculaVServEDescontosProporcionais(): void
     {
