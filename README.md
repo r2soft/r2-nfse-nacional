@@ -67,6 +67,7 @@ $dadosRps = [
   - 99 outras parcelas: exige `descricao`.
 
   A soma dos ajustes não pode passar de `valor_total`.
+- O ajuste 04 (redutor social) é o valor efetivamente usado na base de cálculo: a NT 009 fala em "valor monetário utilizado", e não no redutor cheio do mês. Quem chama limita o redutor a `valor_total` menos os outros ajustes da unidade. Exemplo: aluguel residencial de R$ 500,00 com redutor de cerca de R$ 651,00 → ajuste 04 = 500,00. Com o redutor cheio, a regra da soma dos ajustes recusa a nota.
 - Cada desconto total, e também a soma dos dois, não pode passar de `valor_total`.
 - Na unidade com `cib`, nenhum campo de endereço (`cep`, `logradouro`, `numero`, `complemento`, `bairro`) pode vir preenchido: o esquema aceita o CIB ou o endereço.
 - Valores com mais de duas casas decimais são arredondados a centavos, meio para cima (`300.125` vira `300.13`).
