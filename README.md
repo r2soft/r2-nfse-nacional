@@ -26,6 +26,50 @@ $r = $service->emitir(
 - `reenvio_leiaute_1_02` (config, opcional, `true` liga): rede de segurança da virada para o 1.02. Fica desligada por padrão. Veja "Novidades da 1.6".
 - Link público da nota: `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}`.
 
+## Locação de imóvel (NT SE/CGNFS-e 009 v1.02, opcional)
+
+A locação, cessão onerosa ou arrendamento de imóvel (subitem 99.03) entra pela chave nova `locacao`. Ela só é aceita no leiaute 1.02 e com um `ibscbs_cindop` de operação com imóvel (ex.: 020101). Sem a chave, ou com `null`, `''` ou `[]`, a DPS sai igual à da v1.6.1. O teste `RegressaoDpsV161Test` compara 258 casos byte a byte.
+
+```php
+$dadosRps = [
+    // ... campos de sempre; não optante (2) ou Simples com IBS/CBS
+    'item_lista_servico' => '99.03.01',
+    'numero_nbs'         => '1.1002.20.00',   // 1.1002.10.00 residencial, 1.1002.20.00 não residencial
+    'ibscbs_cst'         => '200',            // 200/200027; contrato no regime opcional do art. 487: 221/221001
+    'ibscbs_cclasstrib'  => '200027',
+    'ibscbs_cindop'      => '020101',
+    'valor_servicos'     => '',               // opcional: se vier, tem de bater com o cálculo abaixo
+    'locacao' => [
+        'cod_municipio'                 => '2304400',    // IBGE do imóvel
+        'percentual_copropriedade'      => 100,          // padrão 100 (um só locador)
+        'valor_total'                   => 6160.00,      // vTotOper, sem descontar a parte do coproprietário
+        'desconto_incondicionado_total' => null,         // opcional
+        'desconto_condicionado_total'   => null,         // opcional
+        'vencimento_original'           => '2027-03-05', // opcional, AAAA-MM-DD
+        'unidades' => [[                                 // 0 a 99
+            'inscricao' => '1234567',                    // opcional
+            'cib'       => '',                           // CIB (8 caracteres) OU o endereço abaixo, nunca os dois
+            'cep' => '60165121', 'logradouro' => 'Avenida Santos Dumont', 'numero' => '1500',
+            'complemento' => 'Sala 101', 'bairro' => 'Aldeota',
+            'ajustes' => [                               // 0 a 10 por unidade (limite do XSD)
+                ['tipo' => '01', 'valor' => 300.00],     // 01 tributos (IPTU)
+                ['tipo' => '03', 'valor' => 800.00],     // 03 condomínio
+            ],
+        ]],
+    ],
+];
+```
+
+- `vServ` é `percentual_copropriedade` × `valor_total`, arredondado meio para cima. Os descontos totais viram `vDescIncond` e `vDescCond` pela mesma regra.
+- Tipos de ajuste:
+  - 01 tributos, 02 emolumentos e 03 condomínio: só com a NBS 1.1002.10.00 ou 1.1002.20.00;
+  - 04 redutor social: só com a NBS 1.1002.10.00;
+  - 99 outras parcelas: exige `descricao`.
+
+  A soma dos ajustes não pode passar de `valor_total`.
+- A locação não leva `ibscbs_tpoper` (NT 009, item 2.20) nem o `imovel` da corretagem.
+- `tribISSQN` sai 4 (não incidência), porque o subitem 99 não tem ISSQN. A chave opcional `iss_tributacao` (`1` ou `4`, em qualquer DPS) troca o valor. Sem ela, os outros serviços continuam com 1.
+
 ## Novidades da 1.6: leiaute DPS 1.02 (compatível com 1.5)
 
 A NT SE/CGNFS-e 009 (Release 3) trouxe o leiaute 1.02. Pelo cronograma oficial, ele entrou na produção restrita em 07/12/2026 e na produção em 08/12/2026. Desde então a produção restrita recusa `versao="1.01"` com E1235 (`TVerNFSe`). A produção ainda aceita 1.01.
