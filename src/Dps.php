@@ -480,6 +480,9 @@ final class Dps
                 throw new NfseNacionalException("locacao.{$campo} não pode passar de locacao.valor_total.");
             }
         }
+        if ((int) $descIncond + (int) $descCond > $total) {
+            throw new NfseNacionalException('Os descontos da locação, somados (desconto_incondicionado_total + desconto_condicionado_total), não podem passar de locacao.valor_total.');
+        }
 
         $venc = trim((string) ($loc['vencimento_original'] ?? ''));
         if ($venc !== '') {
@@ -530,7 +533,11 @@ final class Dps
         $campo = "locacao.unidades[{$n}]";
         $cib   = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($u['cib'] ?? '')));
         $temEndereco = trim((string) ($u['cep'] ?? '') . (string) ($u['logradouro'] ?? '')) !== '';
-        if ($cib !== '' && $temEndereco) {
+        $algumCampoDeEndereco = false;
+        foreach (['cep', 'logradouro', 'numero', 'complemento', 'bairro'] as $chave) {
+            $algumCampoDeEndereco = $algumCampoDeEndereco || trim((string) ($u[$chave] ?? '')) !== '';
+        }
+        if ($cib !== '' && $algumCampoDeEndereco) {
             throw new NfseNacionalException("{$campo}: informe o CIB ou o endereço do imóvel, não os dois (o esquema aceita um só).");
         }
         if ($cib === '' && !$temEndereco) {

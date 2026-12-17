@@ -85,7 +85,7 @@ class DpsLocacaoTest extends TestCase
         return $nomes;
     }
 
-    private function assertValidaNoXsd(string $xml): void
+    private function assertValidaNoXsd(string $xml, string $xsd = self::XSD): void
     {
         static $pfx;
         $pfx = $pfx ?? CertificadoDeTeste::pfx('s');
@@ -93,7 +93,7 @@ class DpsLocacaoTest extends TestCase
         $doc = new \DOMDocument();
         $doc->loadXML($assinado);
         libxml_use_internal_errors(true);
-        $ok = $doc->schemaValidate(self::XSD);
+        $ok = $doc->schemaValidate($xsd);
         $erros = array_map(static function (\LibXMLError $e): string {
             return trim($e->message);
         }, libxml_get_errors());
@@ -124,6 +124,9 @@ class DpsLocacaoTest extends TestCase
             'cessão onerosa 99.03.02' => [self::dados(['item_lista_servico' => '99.03.02'])],
             'valor_servicos igual ao cálculo' => [self::dados(['valor_servicos' => '6160.00'])],
             'iss_tributacao 1 informado' => [self::dados(['iss_tributacao' => '1'])],
+            'só desconto incondicionado' => [self::dados([], ['desconto_incondicionado_total' => 100])],
+            'só desconto condicionado' => [self::dados([], ['desconto_condicionado_total' => 100])],
+            'descontos somando o total' => [self::dados([], ['desconto_incondicionado_total' => 3080, 'desconto_condicionado_total' => 3080])],
         ];
     }
 
@@ -254,6 +257,38 @@ class DpsLocacaoTest extends TestCase
         $this->assertValidaNoXsd($xml);
     }
 
+    /**
+     * iss_tributacao 4 também nos leiautes 1.01 e 1.01 com RTC: o TSTribISSQN do XSD 1.01 já tem o 4.
+     * O 1.01 puro é validado no XSD oficial; o reenvio RTC não segue esse XSD (como nos outros testes), então só confere o valor.
+     */
+    public function testIssTributacao4NoLeiaute101(): void
+    {
+        $dados = DpsNaoOptanteTest::dados(['item_lista_servico' => '01.07.01', 'numero_nbs' => '1.1501.30.00', 'ibscbs_cst' => '000', 'ibscbs_cclasstrib' => '000001', 'ibscbs_cindop' => '100301', 'ibscbs_tpoper' => '', 'imovel' => null, 'iss_tributacao' => '4']);
+        $agora = new \DateTimeImmutable(self::AGORA);
+
+        $xml = Dps::xml($dados, 'hom', $agora, false, Dps::LEIAUTE_101);
+        $this->assertSame('4', self::valor(self::xp($xml), '//n:tribMun/n:tribISSQN'));
+        $this->assertValidaNoXsd($xml, __DIR__ . '/fixtures/xsd/DPS_v1.01.xsd');
+
+        $rtc = Dps::xml($dados, 'hom', $agora, true, Dps::LEIAUTE_101);
+        $this->assertSame('4', self::valor(self::xp($rtc), '//n:tribMun/n:tribISSQN'));
+    }
+
+    /** Valores com mais de 2 casas são arredondados a centavos, meio para cima, como o resto do pacote. */
+    public function testValoresComMaisDeDuasCasasArredondamACentavos(): void
+    {
+        $xp = self::xp(self::gerar(self::dados([], [
+            'valor_total'                   => '6160.005',
+            'desconto_incondicionado_total' => 10.004,
+            'unidades'                      => [['cib' => 'AB12CD34', 'ajustes' => [['tipo' => '01', 'valor' => '300.125']]]],
+        ])));
+
+        $this->assertSame('6160.01', self::valor($xp, '//n:gLocacao/n:vTotOper'));
+        $this->assertSame('6160.01', self::valor($xp, '//n:vServPrest/n:vServ'));
+        $this->assertSame('10.00', self::valor($xp, '//n:gLocacao/n:vDescIncondTot'));
+        $this->assertSame('300.13', self::valor($xp, '//n:gAjusteBCLocImoveis/n:vAjusteBCLocImoveis'));
+    }
+
     public function testLocacaoVaziaOuNulaEhComoSemLocacao(): void
     {
         $corretagem = DpsNaoOptanteTest::dados();
@@ -288,6 +323,7 @@ class DpsLocacaoTest extends TestCase
             'valor total com vírgula'       => [self::dados([], ['valor_total' => '6.160,00']), 'locacao.valor_total precisa ser um número'],
             'valor total acima do teto'     => [self::dados([], ['valor_total' => 1e15]), 'limite'],
             'desconto maior que o total'    => [self::dados([], ['desconto_incondicionado_total' => 7000]), 'desconto_incondicionado_total não pode passar'],
+            'descontos somados acima do total' => [self::dados([], ['desconto_incondicionado_total' => 3080, 'desconto_condicionado_total' => 3080.01]), 'descontos da locação, somados'],
             'vencimento inválido'           => [self::dados([], ['vencimento_original' => '2027-02-30']), 'vencimento_original'],
             'vencimento em outro formato'   => [self::dados([], ['vencimento_original' => '05/03/2027']), 'vencimento_original'],
             'valor_servicos divergente'     => [self::dados(['valor_servicos' => '5060.00']), 'diverge'],
@@ -295,6 +331,9 @@ class DpsLocacaoTest extends TestCase
             'mais de 99 unidades'           => [self::dados([], ['unidades' => array_fill(0, 100, ['cib' => 'AB12CD34'])]), 'no máximo 99'],
             'unidade sem CIB nem endereço'  => [self::dados([], ['unidades' => [['inscricao' => '1']]]), 'informe o CIB'],
             'unidade com CIB e endereço'    => [self::dados([], ['unidades' => [['cib' => 'AB12CD34'] + $unidade]]), 'não os dois'],
+            'CIB com número do endereço'    => [self::dados([], ['unidades' => [['cib' => 'AB12CD34', 'numero' => '1500']]]), 'não os dois'],
+            'CIB com complemento'           => [self::dados([], ['unidades' => [['cib' => 'AB12CD34', 'complemento' => 'Sala 101']]]), 'não os dois'],
+            'CIB com bairro'                => [self::dados([], ['unidades' => [['cib' => 'AB12CD34', 'bairro' => 'Aldeota']]]), 'não os dois'],
             'CIB com tamanho errado'        => [self::dados([], ['unidades' => [['cib' => 'AB12CD3']]]), 'cib precisa ter 8'],
             'endereço sem CEP'              => [self::dados([], ['unidades' => [['cep' => ''] + $unidade]]), 'CEP (8 dígitos) e logradouro'],
             'mais de 10 ajustes'            => [self::dados([], ['unidades' => [['ajustes' => array_fill(0, 11, ['tipo' => '01', 'valor' => 1])] + $unidade]]), 'no máximo 10'],

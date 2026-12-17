@@ -67,6 +67,9 @@ $dadosRps = [
   - 99 outras parcelas: exige `descricao`.
 
   A soma dos ajustes não pode passar de `valor_total`.
+- Cada desconto total, e também a soma dos dois, não pode passar de `valor_total`.
+- Na unidade com `cib`, nenhum campo de endereço (`cep`, `logradouro`, `numero`, `complemento`, `bairro`) pode vir preenchido: o esquema aceita o CIB ou o endereço.
+- Valores com mais de duas casas decimais são arredondados a centavos, meio para cima (`300.125` vira `300.13`).
 - A locação não leva `ibscbs_tpoper` (NT 009, item 2.20) nem o `imovel` da corretagem.
 - `tribISSQN` sai 4 (não incidência), porque o subitem 99 não tem ISSQN. A chave opcional `iss_tributacao` (`1` ou `4`, em qualquer DPS) troca o valor. Sem ela, os outros serviços continuam com 1.
 
